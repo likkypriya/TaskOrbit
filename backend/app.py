@@ -3,6 +3,7 @@ import logging
 import os
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 from flask.json.provider import DefaultJSONProvider
@@ -12,9 +13,17 @@ from pymysql.err import IntegrityError, MySQLError
 from config.settings import PROJECT_ROOT, config
 from utils import ApiError, fail
 
-# The production image ships the built React app next to the API so that one
-# service serves both from the same origin.
-FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+
+def frontend_dist() -> Path | None:
+    """Directory holding the built React app, if it exists.
+
+    ``frontend/dist`` is used by local production runs and the Docker image;
+    on Vercel the same build is copied to ``public/`` while deploying.
+    """
+    for candidate in (PROJECT_ROOT / "frontend" / "dist", PROJECT_ROOT / "public"):
+        if (candidate / "index.html").is_file():
+            return candidate
+    return None
 
 logging.basicConfig(
     level=logging.INFO,
@@ -83,15 +92,16 @@ def create_app() -> Flask:
     @app.get("/<path:path>")
     def serve_frontend(path):
         """Single-page app: static files when they exist, index.html otherwise."""
-        if not FRONTEND_DIST.is_dir():
+        dist = frontend_dist()
+        if dist is None:
             return fail("The frontend build is missing. Run 'npm run build' in frontend/.", 404)
         if path.startswith("api/"):
             return fail("Endpoint not found.", 404)
 
-        candidate = (FRONTEND_DIST / path).resolve()
-        if candidate.is_file() and FRONTEND_DIST.resolve() in candidate.parents:
-            return send_from_directory(FRONTEND_DIST, path)
-        return send_from_directory(FRONTEND_DIST, "index.html")
+        candidate = (dist / path).resolve()
+        if candidate.is_file() and dist.resolve() in candidate.parents:
+            return send_from_directory(dist, path)
+        return send_from_directory(dist, "index.html")
 
     @app.get("/api/health")
     def health():

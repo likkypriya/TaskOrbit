@@ -17,6 +17,9 @@ frontend/node_modules/
 frontend/dist/
 npm-debug.log*
 
+# Vercel build output (the built SPA copied out of frontend/dist)
+public/
+
 # Local runtime tooling (portable MySQL server + data)
 .local/
 

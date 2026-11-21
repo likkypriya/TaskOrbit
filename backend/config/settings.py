@@ -1,5 +1,6 @@
 """Application configuration loaded from environment variables."""
 import os
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -26,6 +27,9 @@ class Config:
     DB_USER = os.getenv("DB_USER", "root")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
     DB_NAME = os.getenv("DB_NAME", "tms")
+    # Managed MySQL hosts (Aiven, TiDB, ...) use their own CA certificate.
+    # Leave empty to negotiate TLS with the system certificate store.
+    DB_SSL_CA = os.getenv("DB_SSL_CA", "").strip()
 
     API_HOST = os.getenv("API_HOST", "127.0.0.1")
     API_PORT = _int("API_PORT", 5000)
@@ -39,7 +43,6 @@ class Config:
     ]
 
     MAX_UPLOAD_BYTES = _int("MAX_UPLOAD_MB", 10) * 1024 * 1024
-    UPLOAD_DIR = BACKEND_DIR / os.getenv("UPLOAD_DIR", "uploads")
 
     ALLOWED_UPLOAD_EXTENSIONS = {
         ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
@@ -48,5 +51,25 @@ class Config:
     }
 
 
+def _resolve_upload_dir() -> Path:
+    """Pick a writable directory for uploaded files.
+
+    Serverless hosts such as Vercel mount the deployment read-only, where the
+    only writable location is the system temp directory. Falling back to it
+    keeps the API working instead of failing at import time.
+    """
+    raw = os.getenv("UPLOAD_DIR", "uploads").strip() or "uploads"
+    path = Path(raw)
+    if not path.is_absolute():
+        path = BACKEND_DIR / path
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "tms-uploads"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
 config = Config()
-config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+config.UPLOAD_DIR = _resolve_upload_dir()

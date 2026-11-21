@@ -19,6 +19,8 @@ SCHEMA_FILE = PROJECT_ROOT / "database" / "schema.sql"
 
 
 def _connect(with_db: bool = False):
+    from database import ssl_options
+
     return pymysql.connect(
         host=config.DB_HOST,
         port=config.DB_PORT,
@@ -28,6 +30,7 @@ def _connect(with_db: bool = False):
         charset="utf8mb4",
         cursorclass=DictCursor,
         autocommit=True,
+        ssl=ssl_options(),
     )
 
 

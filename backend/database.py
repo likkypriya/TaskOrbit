@@ -1,10 +1,21 @@
 """MySQL access layer: connections, helpers and transactions."""
 from contextlib import contextmanager
+from pathlib import Path
 
 import pymysql
 from pymysql.cursors import DictCursor
 
-from config.settings import config
+from config.settings import PROJECT_ROOT, config
+
+
+def ssl_options():
+    """TLS settings for managed MySQL hosts that provide their own CA file."""
+    if not config.DB_SSL_CA:
+        return None
+    ca = Path(config.DB_SSL_CA)
+    if not ca.is_absolute():
+        ca = PROJECT_ROOT / ca
+    return {"ca": str(ca)}
 
 
 def _connect(with_db: bool = True):
@@ -17,6 +28,7 @@ def _connect(with_db: bool = True):
         charset="utf8mb4",
         cursorclass=DictCursor,
         autocommit=False,
+        ssl=ssl_options(),
     )
 
 

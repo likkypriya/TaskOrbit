@@ -130,8 +130,9 @@ npm install
 npm run dev                       # http://127.0.0.1:5173
 ```
 
-The API base URL defaults to `http://127.0.0.1:5000/api`; override it with
-`VITE_API_URL` in `frontend/.env` if the backend runs elsewhere.
+The frontend calls the API at the relative path `/api`: the Vite dev server proxies those requests to
+`http://127.0.0.1:5000`, and a deployed build talks to the Flask app on the same origin. Override it
+with `VITE_API_URL` in `frontend/.env` only if the API runs on a different host.
 CORS origins are configured through `CORS_ORIGINS` in the root `.env`.
 
 ---
@@ -211,14 +212,80 @@ All endpoints are prefixed with `/api` and (except `POST /auth/login`) require
 
 ## 8. Deployment
 
+The app deploys to **Vercel** as a single project: the Flask API runs as one Vercel Function and the
+built React app is served from the same domain, so the browser keeps calling `/api` — no CORS setup
+and no build-time API URL.
+
+### Vercel
+
+Already configured in the repository:
+
+| File | Purpose |
+| --- | --- |
+| `wsgi.py` | Python entrypoint Vercel detects at the project root; it exposes the Flask `app` |
+| `requirements.txt` | runtime dependencies of the function (includes `cryptography`, required by MySQL 8 authentication) |
+| `.python-version` | Python 3.12, the version Vercel builds with |
+| `vercel.json` | build command: installs the frontend, runs `vite build`, copies `frontend/dist` to `public/` and removes `node_modules` so the Python bundle stays small |
+| `.vercelignore` | keeps `.env`, local tooling and `node_modules` out of the upload |
+| `backend/app.py` | serves non-API paths from `public/` (Vercel) or `frontend/dist` (local/Docker), so deep links such as `/projects` work |
+
+Steps:
+
+1. Push the project to GitHub, GitLab or Bitbucket (`.env`, `node_modules`, `dist` and `public` are ignored).
+2. In Vercel choose **Add New → Project → Import** and select the repository. Keep the root
+directory `.` and the detected framework **Flask**; do not change the build command — `vercel.json`
+sets it.
+3. Create a MySQL 8 database that is reachable from the internet, because Vercel Functions cannot run
+a database themselves. Free options include Aiven for MySQL and TiDB Serverless (MySQL compatible);
+Railway MySQL works too. Note the host, port, user, password and database name, and download the CA
+certificate if the provider supplies one.
+4. In **Settings → Environment Variables** add the following for Production, Preview and Development:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DB_HOST` | database host |
+   | `DB_PORT` | `3306` or the port the provider shows |
+   | `DB_USER` | database user |
+   | `DB_PASSWORD` | database password |
+   | `DB_NAME` | database name |
+   | `SECRET_KEY` | a long random string (signs the JWTs) |
+   | `DB_SSL_CA` | optional path of a CA file inside the repo, e.g. `database/ca.pem` |
+
+5. Deploy, then create the tables and demo data **once** from your own machine, pointing at the
+hosted database:
+
+   ```powershell
+   $env:DB_HOST="..."; $env:DB_PORT="3306"; $env:DB_USER="..."
+   $env:DB_PASSWORD="..."; $env:DB_NAME="..."
+   cd backend
+   ./.venv/Scripts/python.exe manage.py deploy
+   ```
+
+   `deploy` creates the tables only when they are missing and seeds the demo dataset only when the
+database is empty, so it is safe to run again. On macOS/Linux use `export DB_HOST=...` and
+`python manage.py deploy` instead.
+
+6. Open the deployment URL. `GET /api/health` returns `{"database": true}` when the function can
+reach MySQL; the demo accounts below then work.
+
+Vercel specifics to keep in mind:
+
+- Only `/tmp` is writable, so uploaded attachments are stored in a temporary directory and are lost
+when an instance is recycled. Durable files need object storage; `UPLOAD_DIR` can point at any
+writable path.
+- Every request opens its own MySQL connection, so use a database plan that allows a few concurrent
+connections.
+- The function bundle contains the repository (minus `.vercelignore`), which is why local tooling
+such as `.local/` and `frontend/node_modules` must stay excluded.
+
+### Docker (Railway or any container host)
+
 The repository root has a multi-stage `Dockerfile`: it builds the React app, then runs the Flask
 API under **gunicorn** and serves the built SPA from the same origin (`/api/*` → API, everything
 else → `index.html`). One service, one URL, no CORS setup.
 
 On first boot the container runs `python manage.py deploy`, which creates the tables if they are
 missing and loads the demo dataset **only when the database is empty** — restarts never wipe data.
-
-### Railway (Dockerfile + MySQL)
 
 1. Create a project, then **+ New → Database → MySQL**.
 2. Create a service from this repository (Railway builds the root `Dockerfile`).
