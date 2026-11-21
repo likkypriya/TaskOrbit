@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TaskOrbit icon">
+  <defs>
+    <linearGradient id="favicon-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1220" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#070d18" />
+    </linearGradient>
+
+    <linearGradient id="favicon-orbit-1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="40%" stop-color="#818cf8" />
+      <stop offset="85%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.3" />
+    </linearGradient>
+
+    <linearGradient id="favicon-orbit-2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f43f5e" />
+      <stop offset="50%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+
+    <linearGradient id="favicon-core" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#c7d2fe" />
+      <stop offset="100%" stop-color="#6366f1" />
+    </linearGradient>
+
+    <radialGradient id="favicon-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#4f46e5" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Deep Cosmic Squircle Background with Specular Rim -->
+  <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#favicon-bg)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+
+  <!-- Ambient Radiant Core Glow -->
+  <circle cx="32" cy="32" r="22" fill="url(#favicon-glow)" />
+
+  <!-- Outer Guide Ring -->
+  <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="3 4" />
+
+  <!-- Orbit 1: Primary Ellipse Tilted at -28deg -->
+  <g transform="rotate(-28 32 32)">
+    <ellipse cx="32" cy="32" rx="22" ry="9.5" fill="none" stroke="url(#favicon-orbit-1)" stroke-width="2.6" stroke-dasharray="75 14 20 10" stroke-linecap="round" />
+    <!-- Active Satellite Beacon -->
+    <circle cx="54" cy="32" r="3.4" fill="#38bdf8" />
+    <circle cx="54" cy="32" r="1.6" fill="#ffffff" />
+    <!-- Milestone Dot -->
+    <circle cx="10" cy="32" r="2.2" fill="#fbbf24" />
+  </g>
+
+  <!-- Orbit 2: Complementary Ellipse Tilted at 46deg -->
+  <g transform="rotate(46 32 32)">
+    <ellipse cx="32" cy="32" rx="20" ry="8.2" fill="none" stroke="url(#favicon-orbit-2)" stroke-width="2" stroke-dasharray="45 12 25 10" stroke-linecap="round" opacity="0.85" />
+    <!-- Emerald Progress Node -->
+    <circle cx="32" cy="23.8" r="2.6" fill="#34d399" />
+    <circle cx="32" cy="23.8" r="1.2" fill="#ffffff" />
+  </g>
+
+  <!-- Central Quantum Star (4-point Radiant Diamond) -->
+  <path d="M32 18 L35.6 27.8 L46 32 L35.6 36.2 L32 46 L28.4 36.2 L18 32 L28.4 27.8 Z" fill="url(#favicon-core)" />
+
+  <!-- Central White Nucleus -->
+  <circle cx="32" cy="32" r="3.6" fill="#ffffff" />
+  <circle cx="32" cy="32" r="1.8" fill="#a5b1fc" />
+</svg>
