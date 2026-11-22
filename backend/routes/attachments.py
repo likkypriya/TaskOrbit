@@ -104,7 +104,13 @@ def download_attachment(attachment_id: int):
 
     stored = Path(attachment["file_path"]).name
     path = config.UPLOAD_DIR / stored
-    if not path.exists():
+    if not path.is_file():
+        # Seeded files live next to the code, which is read-only on hosts like
+        # Vercel, so fall back to the bundled copies before giving up.
+        bundled = config.BUNDLED_UPLOAD_DIR / stored
+        if bundled.is_file():
+            path = bundled
+    if not path.is_file():
         raise ApiError("The stored file is missing on the server.", 404)
 
     return send_file(path, as_attachment=True, download_name=attachment["file_name"])
@@ -121,8 +127,13 @@ def delete_attachment(attachment_id: int):
         raise ApiError("You can only delete files you uploaded.", 403)
 
     path = config.UPLOAD_DIR / Path(attachment["file_path"]).name
-    if path.exists():
-        path.unlink()
+    try:
+        if path.exists():
+            path.unlink()
+    except OSError:
+        # Bundled copies sit on a read-only filesystem; dropping the database
+        # row is still the right outcome for the delete request.
+        pass
     execute("DELETE FROM attachments WHERE attachment_id = %s", (attachment_id,))
     log_activity(f"Deleted attachment “{attachment['file_name']}”", "attachment", attachment_id,
                  user_id=g.user["user_id"])

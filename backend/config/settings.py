@@ -73,3 +73,6 @@ def _resolve_upload_dir() -> Path:
 
 config = Config()
 config.UPLOAD_DIR = _resolve_upload_dir()
+# Files shipped with the code. Serverless hosts mount the deployment read-only,
+# so uploads land in the temp directory while these stay readable.
+config.BUNDLED_UPLOAD_DIR = BACKEND_DIR / "uploads"
