@@ -8,6 +8,7 @@ import BrandLogo from '../components/ui/BrandLogo'
 import LandingBackdrop from '../components/ui/LandingBackdrop'
 import { Spinner } from '../components/ui/Feedback'
 import { useAuth } from '../context/AuthContext'
+import { api } from '../services/api'
 import { useToast } from '../context/ToastContext'
 import { ROLE_META } from '../lib/format'
 
@@ -38,6 +39,13 @@ export default function Login() {
   useEffect(() => {
     if (user) navigate('/dashboard', { replace: true })
   }, [user, navigate])
+
+  useEffect(() => {
+    // While the visitor types: wake the API and download the dashboard's code,
+    // so submitting only waits for the sign-in request itself.
+    api.get('/health').catch(() => {})
+    import('../pages/Dashboard').catch(() => {})
+  }, [])
 
   const submit = async (event) => {
     event.preventDefault()
