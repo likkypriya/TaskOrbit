@@ -31,3 +31,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Local database credentials handed to scripts/setup_hosted_db.py
+db-credentials
