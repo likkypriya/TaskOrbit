@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, ClipboardList,
   Pencil, Plus, Trash2, TrendingUp, Users,
@@ -21,6 +21,7 @@ import {
 } from '../lib/format'
 import { projectVisual } from '../lib/projectVisual'
 import { api } from '../services/api'
+import { prefetchTaskDetails } from '../services/prefetch'
 
 const TABS = ['Overview', 'Tasks', 'Team']
 
@@ -39,6 +40,12 @@ export default function ProjectDetail() {
     () => api.get(`/projects/${projectId}`),
     [projectId],
   )
+
+  // Warm the task drawers for this project's rows.
+  useEffect(() => {
+    const list = project?.tasks || []
+    if (list.length) prefetchTaskDetails(list.map((task) => task.task_id))
+  }, [project])
 
   if (loading && !project) return <LoadingBlock label="Loading project…" rows={5} />
   if (error) return <ErrorState error={error} onRetry={reload} />

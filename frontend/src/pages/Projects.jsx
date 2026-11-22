@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CalendarDays, CheckCircle2, FolderKanban, Pencil, Plus, Trash2, TrendingUp, Users,
 } from 'lucide-react'
@@ -43,6 +43,12 @@ export default function Projects() {
   )
 
   const items = data?.items || []
+
+  // Open the first cards' detail pages in the background.
+  useEffect(() => {
+    const visible = data?.items || []
+    visible.slice(0, 3).forEach((project) => prefetchProject(project.project_id))
+  }, [data])
 
   const confirmDelete = async () => {
     if (!deleting) return

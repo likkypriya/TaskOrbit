@@ -1,7 +1,7 @@
 """Team management."""
 from flask import Blueprint, g, request
 
-from database import execute, query_all, query_one
+from database import execute, query_all, query_batch, query_one
 from middleware.auth import auth_required
 from services import access
 from services.activity import log_activity, notify
@@ -25,33 +25,41 @@ def _resolve_lead(lead_id: int | None) -> int | None:
 
 
 def _team_with_members(team_id: int) -> dict:
-    team = access.get_team(team_id)
-    if not team:
+    # One round trip for the team, its members, projects and per-member stats.
+    rows, members, projects, stats = query_batch([
+        (f"{access.TEAM_SELECT} WHERE tm.team_id = %s", (team_id,)),
+        (
+            """SELECT u.user_id, u.name, u.email, u.role, u.job_title, u.account_status,
+                      tm.joined_at
+                 FROM team_members tm JOIN users u ON u.user_id = tm.user_id
+                WHERE tm.team_id = %s ORDER BY u.name""",
+            (team_id,),
+        ),
+        (
+            """SELECT p.project_id, p.project_name, p.status
+                 FROM project_teams pt JOIN projects p ON p.project_id = pt.project_id
+                WHERE pt.team_id = %s ORDER BY p.project_name""",
+            (team_id,),
+        ),
+        (
+            """SELECT u.user_id, u.name,
+                      COUNT(t.task_id) AS total_tasks,
+                      SUM(t.status = 'Completed') AS completed_tasks,
+                      SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks
+                 FROM team_members tm
+                 JOIN users u ON u.user_id = tm.user_id
+                 LEFT JOIN tasks t ON t.assigned_to = u.user_id
+                WHERE tm.team_id = %s
+                GROUP BY u.user_id, u.name ORDER BY u.name""",
+            (team_id,),
+        ),
+    ])
+    if not rows:
         raise ApiError("Team not found.", 404)
-    team["members"] = query_all(
-        """SELECT u.user_id, u.name, u.email, u.role, u.job_title, u.account_status, tm.joined_at
-             FROM team_members tm JOIN users u ON u.user_id = tm.user_id
-            WHERE tm.team_id = %s ORDER BY u.name""",
-        (team_id,),
-    )
-    team["projects"] = query_all(
-        """SELECT p.project_id, p.project_name, p.status
-             FROM project_teams pt JOIN projects p ON p.project_id = pt.project_id
-            WHERE pt.team_id = %s ORDER BY p.project_name""",
-        (team_id,),
-    )
-    team["member_stats"] = query_all(
-        """SELECT u.user_id, u.name,
-                  COUNT(t.task_id) AS total_tasks,
-                  SUM(t.status = 'Completed') AS completed_tasks,
-                  SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks
-             FROM team_members tm
-             JOIN users u ON u.user_id = tm.user_id
-             LEFT JOIN tasks t ON t.assigned_to = u.user_id
-            WHERE tm.team_id = %s
-            GROUP BY u.user_id, u.name ORDER BY u.name""",
-        (team_id,),
-    )
+    team = rows[0]
+    team["members"] = members
+    team["projects"] = projects
+    team["member_stats"] = stats
     return team
 
 
@@ -67,6 +75,8 @@ def list_teams():
         where_params += [like, like]
 
     clause = " AND ".join(where)
+    # Members cannot be batched with the team list (the id list is not known
+    # yet), but the two round trips still share the request's connection.
     teams = query_all(
         f"{access.TEAM_SELECT} WHERE {clause} ORDER BY tm.team_name",
         where_params,

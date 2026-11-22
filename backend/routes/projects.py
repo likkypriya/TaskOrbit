@@ -1,7 +1,7 @@
 """Project management."""
 from flask import Blueprint, g, request
 
-from database import execute, query_all, query_one
+from database import execute, query_all, query_batch, query_one
 from middleware.auth import auth_required
 from services import access
 from services.activity import log_activity, notify
@@ -22,21 +22,25 @@ SORTS = {
 }
 
 
+_PROJECT_MEMBERS_SQL = """
+SELECT DISTINCT u.user_id, u.name, u.email, u.role, u.job_title
+     FROM users u
+     JOIN team_members tm ON tm.user_id = u.user_id
+     JOIN project_teams pt ON pt.team_id = tm.team_id
+    WHERE pt.project_id = %s AND u.account_status = 'active'
+    UNION
+   SELECT u.user_id, u.name, u.email, u.role, u.job_title
+     FROM projects p JOIN users u ON u.user_id = p.manager_id
+    WHERE p.project_id = %s
+   UNION
+   SELECT u.user_id, u.name, u.email, u.role, u.job_title
+     FROM projects p JOIN users u ON u.user_id = p.created_by
+    WHERE p.project_id = %s"""
+
+
 def _project_members_for_assign(project_id: int):
     return query_all(
-        """SELECT DISTINCT u.user_id, u.name, u.email, u.role, u.job_title
-             FROM users u
-             JOIN team_members tm ON tm.user_id = u.user_id
-             JOIN project_teams pt ON pt.team_id = tm.team_id
-            WHERE pt.project_id = %s AND u.account_status = 'active'
-            UNION
-           SELECT u.user_id, u.name, u.email, u.role, u.job_title
-             FROM projects p JOIN users u ON u.user_id = p.manager_id
-            WHERE p.project_id = %s
-           UNION
-           SELECT u.user_id, u.name, u.email, u.role, u.job_title
-             FROM projects p JOIN users u ON u.user_id = p.created_by
-            WHERE p.project_id = %s""",
+        _PROJECT_MEMBERS_SQL,
         (project_id, project_id, project_id),
     )
 
@@ -73,29 +77,36 @@ def list_projects():
 @auth_required()
 def get_project(project_id: int):
     project = access.require_project_view(g.user, project_id)
-    project["teams"] = query_all(
-        """SELECT tm.team_id, tm.team_name FROM project_teams pt
-             JOIN teams tm ON tm.team_id = pt.team_id
-            WHERE pt.project_id = %s ORDER BY tm.team_name""",
-        (project_id,),
-    )
-    project["members"] = _project_members_for_assign(project_id)
     task_scope, task_params = access.task_scope(g.user)
-    project["tasks"] = query_all(
-        f"""{access.TASK_SELECT} WHERE t.project_id = %s AND ({task_scope})
-            ORDER BY t.deadline IS NULL, t.deadline ASC, t.priority""",
-        [project_id] + task_params,
-    )
-    project["member_breakdown"] = query_all(
-        """SELECT u.user_id, u.name,
-                  COUNT(t.task_id) AS total_tasks,
-                  SUM(t.status = 'Completed') AS completed_tasks,
-                  SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks
-             FROM tasks t JOIN users u ON u.user_id = t.assigned_to
-            WHERE t.project_id = %s
-            GROUP BY u.user_id, u.name ORDER BY completed_tasks DESC""",
-        (project_id,),
-    )
+    # One round trip for every panel on the project page.
+    teams, members, tasks, breakdown = query_batch([
+        (
+            """SELECT tm.team_id, tm.team_name FROM project_teams pt
+                 JOIN teams tm ON tm.team_id = pt.team_id
+                WHERE pt.project_id = %s ORDER BY tm.team_name""",
+            (project_id,),
+        ),
+        (_PROJECT_MEMBERS_SQL, (project_id, project_id, project_id)),
+        (
+            f"""{access.TASK_SELECT} WHERE t.project_id = %s AND ({task_scope})
+                ORDER BY t.deadline IS NULL, t.deadline ASC, t.priority""",
+            [project_id] + task_params,
+        ),
+        (
+            """SELECT u.user_id, u.name,
+                      COUNT(t.task_id) AS total_tasks,
+                      SUM(t.status = 'Completed') AS completed_tasks,
+                      SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks
+                 FROM tasks t JOIN users u ON u.user_id = t.assigned_to
+                WHERE t.project_id = %s
+                GROUP BY u.user_id, u.name ORDER BY completed_tasks DESC""",
+            (project_id,),
+        ),
+    ])
+    project["teams"] = teams
+    project["members"] = members
+    project["tasks"] = tasks
+    project["member_breakdown"] = breakdown
     return ok(project)
 
 

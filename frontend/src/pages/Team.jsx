@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Crown, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react'
 
 import { projectVisual } from '../lib/projectVisual'
@@ -17,6 +17,7 @@ import { useToast } from '../context/ToastContext'
 import { useDebounced, useResource } from '../hooks/useApi'
 import { formatNumber, percent } from '../lib/format'
 import { api } from '../services/api'
+import { prefetchTeam } from '../services/prefetch'
 
 export default function Team() {
   const { user } = useAuth()
@@ -37,6 +38,12 @@ export default function Team() {
   const { data: performance } = useResource(() => api.get('/reports/team-productivity'), [])
   const teams = data || []
   const isAdmin = ['admin', 'manager'].includes(user?.role)
+
+  // The members modal is one request; load the visible teams ahead of a click.
+  useEffect(() => {
+    const visible = data || []
+    visible.slice(0, 4).forEach((team) => prefetchTeam(team.team_id))
+  }, [data])
 
   const perfById = Object.fromEntries(
     (performance?.items || []).map((row) => [row.team_id, row]),
@@ -207,7 +214,13 @@ export default function Team() {
                     <span className="text-[11.5px] text-ink-400">No members yet</span>
                   )}
                 </div>
-                <button type="button" className="btn-ghost !py-1.5" onClick={() => openDetails(team)}>
+                <button
+                  type="button"
+                  className="btn-ghost !py-1.5"
+                  onClick={() => openDetails(team)}
+                  onMouseEnter={() => prefetchTeam(team.team_id)}
+                  onFocus={() => prefetchTeam(team.team_id)}
+                >
                   <UserPlus size={13} /> View members
                 </button>
               </div>

@@ -102,6 +102,28 @@ export function prefetchProject(projectId) {
   if (projectId) api.get(`/projects/${projectId}`).catch(() => {})
 }
 
+/** Fetch one team's detail modal ahead of a click. */
+export function prefetchTeam(teamId) {
+  if (teamId) api.get(`/teams/${teamId}`).catch(() => {})
+}
+
+/**
+ * Warm task drawers for the rows on screen: one bulk request returns the task,
+ * its comments, files and history, and each one is cached under the exact key
+ * the drawer reads, so opening a task is instant.
+ */
+export function prefetchTaskDetails(taskIds) {
+  const ids = [...new Set((taskIds || []).filter(Boolean))].slice(0, 10)
+  if (!ids.length) return
+  api.get('/tasks/details', { ids: ids.join(',') })
+    .then((response) => {
+      ;(response.data || []).forEach((item) => {
+        api.prime('/tasks/details', { ids: String(item.task.task_id) }, { success: true, data: [item] })
+      })
+    })
+    .catch(() => {})
+}
+
 if (typeof window !== 'undefined') {
   // A write invalidates the cache; re-warm it so the next click is instant too.
   window.addEventListener('taskorbit:mutated', () => {

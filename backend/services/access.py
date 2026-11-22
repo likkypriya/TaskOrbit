@@ -79,6 +79,27 @@ def task_scope(user: dict):
     )
 
 
+def task_view_scope(user: dict):
+    """Row scope matching ``require_task_view``.
+
+    List views are narrower than what a member may open by id: a member can
+    read any task of a project their team is attached to, so bulk detail
+    lookups must use this scope or they would hide tasks the drawer accepts.
+    """
+    if user["role"] in OVERSIGHT_ROLES:
+        return "1 = 1", []
+    uid = user["user_id"]
+    if user["role"] == "project_lead":
+        return "p.manager_id = %s", [uid]
+    return (
+        """(t.assigned_to = %s OR p.created_by = %s OR EXISTS (
+             SELECT 1 FROM project_teams pt
+             JOIN team_members tm ON tm.team_id = pt.team_id
+             WHERE pt.project_id = t.project_id AND tm.user_id = %s))""",
+        [uid, uid, uid],
+    )
+
+
 def project_scope(user: dict):
     if user["role"] in OVERSIGHT_ROLES:
         return "1 = 1", []

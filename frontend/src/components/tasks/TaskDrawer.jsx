@@ -41,16 +41,14 @@ export default function TaskDrawer({ taskId, open, onClose, onChanged }) {
     if (!taskId) return
     setLoading(true)
     try {
-      const [detail, commentList, fileList, historyList] = await Promise.all([
-        api.get(`/tasks/${taskId}`),
-        api.get(`/tasks/${taskId}/comments`),
-        api.get(`/tasks/${taskId}/attachments`),
-        api.get(`/tasks/${taskId}/history`),
-      ])
-      setTask(detail.data)
-      setComments(commentList.data || [])
-      setAttachments(fileList.data || [])
-      setHistory(historyList.data || [])
+      // One request returns the task with its comments, files and history.
+      const response = await api.get('/tasks/details', { ids: String(taskId) })
+      const detail = (response.data || [])[0]
+      if (!detail) throw new Error('You do not have access to this task.')
+      setTask(detail.task)
+      setComments(detail.comments || [])
+      setAttachments(detail.attachments || [])
+      setHistory(detail.history || [])
     } catch (error) {
       toast.error(error.message)
     } finally {

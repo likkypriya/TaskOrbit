@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext'
 import { useDebounced, useResource } from '../hooks/useApi'
 import { dueLabel, isOverdue, PRIORITIES, STATUSES } from '../lib/format'
 import { api } from '../services/api'
+import { prefetchTaskDetails } from '../services/prefetch'
 
 export default function Tasks() {
   const { user } = useAuth()
@@ -51,6 +52,12 @@ export default function Tasks() {
   const { data: projectData } = useResource(() => api.get('/projects', { per_page: 200 }), [])
   const projects = projectData?.items || []
   const items = data?.items || []
+
+  // Load the drawers for the visible rows ahead of a click.
+  useEffect(() => {
+    const visible = data?.items || []
+    if (visible.length) prefetchTaskDetails(visible.map((task) => task.task_id))
+  }, [data])
 
   useEffect(() => {
     if (searchParams.get('search') === null && search) return

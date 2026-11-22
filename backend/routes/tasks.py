@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import Blueprint, g, request
 
-from database import execute, query_all, query_one
+from database import execute, query_all, query_batch, query_one
 from middleware.auth import auth_required
 from services import access
 from services.activity import log_activity, notify
@@ -123,7 +123,7 @@ def list_tasks():
 def get_task(task_id: int):
     task = access.require_task_view(g.user, task_id)
     task["can_edit"] = (
-        g.user["role"] == "admin"
+        g.user["role"] in ("admin", "manager")
         or task["manager_id"] == g.user["user_id"]
         or task["project_created_by"] == g.user["user_id"]
     )
@@ -144,6 +144,90 @@ def get_task(task_id: int):
         (task["project_id"], task["project_id"]),
     )
     return ok(task)
+
+
+@bp.get("/details")
+@auth_required()
+def task_details():
+    """Everything a task drawer shows, for several tasks, in one round trip.
+
+    The drawer used to fetch the task, its comments, files and history as four
+    separate requests. This returns the same shape for up to 25 visible tasks so
+    the list page can load them ahead of a click.
+    """
+    raw = (request.args.get("ids") or "").strip()
+    ids = []
+    for chunk in raw.split(","):
+        chunk = chunk.strip()
+        if chunk.isdigit():
+            ids.append(int(chunk))
+    ids = list(dict.fromkeys(ids))[:25]
+    if not ids:
+        raise ApiError("Provide at least one task id.", 422)
+
+    scope, scope_params = access.task_view_scope(g.user)
+    placeholders = ", ".join(["%s"] * len(ids))
+    visible = query_all(
+        f"""SELECT t.task_id FROM tasks t
+              JOIN projects p ON p.project_id = t.project_id
+             WHERE t.task_id IN ({placeholders}) AND ({scope})""",
+        ids + scope_params,
+    )
+    allowed = [row["task_id"] for row in visible]
+    if not allowed:
+        return ok([])
+
+    ph = ", ".join(["%s"] * len(allowed))
+    tasks, comments, files, history = query_batch([
+        (f"{access.TASK_SELECT} WHERE t.task_id IN ({ph})", allowed),
+        (
+            f"""SELECT c.comment_id, c.task_id, c.comment_text, c.created_at,
+                       u.name AS user_name
+                  FROM comments c LEFT JOIN users u ON u.user_id = c.user_id
+                 WHERE c.task_id IN ({ph}) ORDER BY c.created_at ASC""",
+            allowed,
+        ),
+        (
+            f"""SELECT a.attachment_id, a.task_id, a.file_name, a.file_size,
+                       a.file_type, a.uploaded_at, u.name AS uploaded_by_name
+                  FROM attachments a LEFT JOIN users u ON u.user_id = a.uploaded_by
+                 WHERE a.task_id IN ({ph}) ORDER BY a.uploaded_at DESC""",
+            allowed,
+        ),
+        (
+            f"""SELECT al.activity_id, al.task_id, al.action, al.created_at,
+                       u.name AS user_name
+                  FROM (SELECT activity_id, entity_id AS task_id, action, created_at, user_id
+                          FROM activity_logs
+                         WHERE entity_type = 'task' AND entity_id IN ({ph})) al
+                  LEFT JOIN users u ON u.user_id = al.user_id
+                 ORDER BY al.created_at DESC LIMIT 200""",
+            allowed,
+        ),
+    ])
+
+    by_task = {row["task_id"]: row for row in tasks}
+    payload = []
+    for task_id in allowed:
+        task = by_task.get(task_id)
+        if not task:
+            continue
+        task["can_edit"] = (
+            g.user["role"] == "admin"
+            or g.user["role"] == "manager"
+            or task["manager_id"] == g.user["user_id"]
+            or task["project_created_by"] == g.user["user_id"]
+        )
+        task["can_update_status"] = (
+            task["can_edit"] or task["assigned_to"] == g.user["user_id"]
+        )
+        payload.append({
+            "task": task,
+            "comments": [row for row in comments if row["task_id"] == task_id],
+            "attachments": [row for row in files if row["task_id"] == task_id],
+            "history": [row for row in history if row["task_id"] == task_id][:50],
+        })
+    return ok(payload)
 
 
 @bp.get("/<int:task_id>/history")
