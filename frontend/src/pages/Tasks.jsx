@@ -226,7 +226,12 @@ export default function Tasks() {
               </thead>
               <tbody>
                 {items.map((task) => (
-                  <tr key={task.task_id} className="cursor-pointer" onClick={() => openTask(task.task_id)}>
+                  <tr
+                    key={task.task_id}
+                    className="cursor-pointer"
+                    onClick={() => openTask(task.task_id)}
+                    onMouseEnter={() => prefetchTaskDetails([task.task_id])}
+                  >
                     <td>
                       <span className="block max-w-[300px] truncate font-semibold text-ink-800">{task.title}</span>
                       <span className="text-[10.5px] text-ink-400">

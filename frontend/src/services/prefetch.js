@@ -113,15 +113,19 @@ export function prefetchTeam(teamId) {
  * the drawer reads, so opening a task is instant.
  */
 export function prefetchTaskDetails(taskIds) {
-  const ids = [...new Set((taskIds || []).filter(Boolean))].slice(0, 10)
+  const ids = [...new Set((taskIds || []).filter(Boolean))]
   if (!ids.length) return
-  api.get('/tasks/details', { ids: ids.join(',') })
-    .then((response) => {
-      ;(response.data || []).forEach((item) => {
-        api.prime('/tasks/details', { ids: String(item.task.task_id) }, { success: true, data: [item] })
+  // The endpoint accepts 25 ids per call; a page of rows fits in one request.
+  for (let index = 0; index < ids.length; index += 25) {
+    const chunk = ids.slice(index, index + 25)
+    api.get('/tasks/details', { ids: chunk.join(',') })
+      .then((response) => {
+        ;(response.data || []).forEach((item) => {
+          api.prime('/tasks/details', { ids: String(item.task.task_id) }, { success: true, data: [item] })
+        })
       })
-    })
-    .catch(() => {})
+      .catch(() => {})
+  }
 }
 
 if (typeof window !== 'undefined') {

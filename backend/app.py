@@ -105,7 +105,15 @@ def create_app() -> Flask:
 
         candidate = (dist / path).resolve()
         if candidate.is_file() and dist.resolve() in candidate.parents:
-            return send_from_directory(dist, path)
+            response = send_from_directory(dist, path)
+            # Hashed build files never change name, so they can be kept forever.
+            if path.startswith("assets/"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
+        # A missing build file (an older deploy's chunk) must not be answered
+        # with index.html: the browser would reject it as the wrong MIME type.
+        if "." in path.rsplit("/", 1)[-1]:
+            return fail("Not found.", 404)
         return send_from_directory(dist, "index.html")
 
     @app.get("/api/health")

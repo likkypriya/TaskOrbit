@@ -3,22 +3,47 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 
 import ProtectedRoute, { FullPageLoader, RoleRoute } from './components/ProtectedRoute'
 
-// Each page is loaded on demand, so the first paint only ships the shell and
-// the page being opened instead of every screen and chart at once.
-const ActivityLog = lazy(() => import('./pages/ActivityLog'))
-const Calendar = lazy(() => import('./pages/Calendar'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Login = lazy(() => import('./pages/Login'))
-const NotFound = lazy(() => import('./pages/NotFound'))
-const Notifications = lazy(() => import('./pages/Notifications'))
-const ProjectDetail = lazy(() => import('./pages/ProjectDetail'))
-const Projects = lazy(() => import('./pages/Projects'))
-const Reports = lazy(() => import('./pages/Reports'))
-const Settings = lazy(() => import('./pages/Settings'))
-const Signup = lazy(() => import('./pages/Signup'))
-const Tasks = lazy(() => import('./pages/Tasks'))
-const Team = lazy(() => import('./pages/Team'))
-const Users = lazy(() => import('./pages/Users'))
+/**
+ * Each page is loaded on demand, so the first paint only ships the shell and
+ * the page being opened instead of every screen and chart at once.
+ *
+ * A new deploy replaces every hashed chunk file. A tab opened before the deploy
+ * still asks for the old filenames, and the import fails — which used to make
+ * sign-in look like a dead button. Reload once to pick up the matching build;
+ * the session flag keeps a genuine error from turning into a reload loop.
+ */
+const RELOAD_FLAG = 'taskorbit.chunk-reload'
+
+function lazyPage(factory) {
+  return lazy(async () => {
+    try {
+      const module = await factory()
+      sessionStorage.removeItem(RELOAD_FLAG)
+      return module
+    } catch (error) {
+      if (!sessionStorage.getItem(RELOAD_FLAG)) {
+        sessionStorage.setItem(RELOAD_FLAG, '1')
+        window.location.reload()
+      }
+      throw error
+    }
+  })
+}
+
+const ActivityLog = lazyPage(() => import('./pages/ActivityLog'))
+const Calendar = lazyPage(() => import('./pages/Calendar'))
+const Dashboard = lazyPage(() => import('./pages/Dashboard'))
+const Login = lazyPage(() => import('./pages/Login'))
+const NotFound = lazyPage(() => import('./pages/NotFound'))
+const Notifications = lazyPage(() => import('./pages/Notifications'))
+const ProjectDetail = lazyPage(() => import('./pages/ProjectDetail'))
+const Projects = lazyPage(() => import('./pages/Projects'))
+const Reports = lazyPage(() => import('./pages/Reports'))
+const Settings = lazyPage(() => import('./pages/Settings'))
+const Signup = lazyPage(() => import('./pages/Signup'))
+const Tasks = lazyPage(() => import('./pages/Tasks'))
+const Team = lazyPage(() => import('./pages/Team'))
+const Users = lazyPage(() => import('./pages/Users'))
 
 export default function App() {
   useEffect(() => {
