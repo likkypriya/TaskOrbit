@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pymysql
 from flask import g, has_app_context
+from pymysql.constants import CLIENT
 from pymysql.cursors import DictCursor
 
 from config.settings import PROJECT_ROOT, config
@@ -43,6 +44,8 @@ def _connect(with_db: bool = True, autocommit: bool = False):
         cursorclass=DictCursor,
         autocommit=autocommit,
         ssl=ssl_options(),
+        # Lets a single round trip carry several SELECTs (see query_batch).
+        client_flag=CLIENT.MULTI_STATEMENTS,
     )
 
 
@@ -153,6 +156,63 @@ def get_cursor(commit: bool = False):
     except Exception:
         _safe_rollback(conn)
         raise
+
+
+def _interpolate(conn, sql: str, params) -> str:
+    """Inline escaped parameters into a statement for a multi-statement batch."""
+    if not params:
+        return sql
+    parts = sql.split("%s")
+    if len(parts) - 1 != len(params):
+        raise ValueError("Batch statement placeholder count does not match its parameters")
+    out = [parts[0]]
+    for value, tail in zip(params, parts[1:]):
+        escaped = conn.escape(value)
+        if isinstance(escaped, bytes):
+            escaped = escaped.decode("utf-8")
+        out.append(str(escaped))
+        out.append(tail)
+    return "".join(out)
+
+
+def _run_batch(conn, statements) -> list:
+    sql = ";\n".join(_interpolate(conn, stmt, params) for stmt, params in statements)
+    with conn.cursor() as cur:
+        cur.execute(sql)
+        results = []
+        while True:
+            try:
+                results.append(cur.fetchall())
+            except pymysql.err.Error:
+                results.append([])
+            if not cur.nextset():
+                break
+    return results[:len(statements)]
+
+
+def query_batch(statements):
+    """Run several read-only statements in ONE round trip.
+
+    ``statements`` is a list of ``(sql, params)`` pairs. The return value is a
+    list of result sets in the same order, so a page that needs six summaries
+    pays for one network round trip instead of six. Values are escaped by the
+    driver, and SQL text is always written in code, never by a caller.
+    """
+    if not statements:
+        return []
+
+    conn = _request_connection()
+    if conn is not None:
+        return _run_batch(conn, statements)
+
+    conn = _checkout()
+    try:
+        return _run_batch(conn, statements)
+    except Exception:
+        _safe_rollback(conn)
+        raise
+    finally:
+        _checkin(conn)
 
 
 def query_all(sql: str, params=None):
