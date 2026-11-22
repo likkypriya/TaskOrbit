@@ -75,6 +75,25 @@ function runWarm(role) {
   })
 }
 
+/**
+ * Run the warm-up after a delay, so it never competes with the request for the
+ * page the user is actually looking at (the dashboard right after sign-in).
+ */
+function scheduleWarm(role, delay) {
+  window.clearTimeout(warmTimer)
+  const start = () => {
+    if (warmedFor !== role) return
+    runWarm(role)
+  }
+  warmTimer = window.setTimeout(() => {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(start, { timeout: 1200 })
+    } else {
+      start()
+    }
+  }, delay)
+}
+
 /** Warm cached data + page chunks for the signed-in role (cheap to call twice). */
 export function warmWorkspace(role) {
   if (!role) return
@@ -82,13 +101,7 @@ export function warmWorkspace(role) {
   if (warmedFor === role) return
   warmedFor = role
   if (typeof window === 'undefined') return
-  window.clearTimeout(warmTimer)
-  const start = () => runWarm(role)
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(start, { timeout: 1200 })
-  } else {
-    warmTimer = window.setTimeout(start, 250)
-  }
+  scheduleWarm(role, 900)
 }
 
 /** Forget what was warmed so the next sign-in warms again. */
@@ -131,8 +144,7 @@ export function prefetchTaskDetails(taskIds) {
 if (typeof window !== 'undefined') {
   // A write invalidates the cache; re-warm it so the next click is instant too.
   window.addEventListener('taskorbit:mutated', () => {
-    if (!lastRole) return
-    window.clearTimeout(warmTimer)
-    warmTimer = window.setTimeout(() => runWarm(lastRole), 1500)
+    if (!lastRole || !warmedFor) return
+    scheduleWarm(lastRole, 1500)
   })
 }

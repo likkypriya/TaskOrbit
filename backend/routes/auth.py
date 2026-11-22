@@ -1,5 +1,5 @@
 """Authentication: login, session identity, profile and password changes."""
-from flask import Blueprint, g, request
+from flask import Blueprint, current_app, g, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import execute, query_one
@@ -31,7 +31,20 @@ def login():
         raise ApiError("Your account has been deactivated. Please contact an administrator.", 403)
 
     log_activity("Signed in", "auth", user["user_id"], user_id=user["user_id"])
-    return ok({"token": create_token(user), "user": _public(user)}, "Signed in successfully.")
+    # The dashboard is the first screen after signing in. Building it here, on
+    # the connection this request already has, saves the browser a second cold
+    # round trip before the dashboard can render.
+    from routes.dashboard import build_dashboard
+
+    try:
+        dashboard = build_dashboard(user)
+    except Exception:  # a dashboard problem must never block signing in
+        current_app.logger.exception("Dashboard payload failed during sign-in")
+        dashboard = None
+    return ok(
+        {"token": create_token(user), "user": _public(user), "dashboard": dashboard},
+        "Signed in successfully.",
+    )
 
 
 @bp.post("/register")

@@ -365,14 +365,18 @@ def _admin_dashboard(user: dict):
     }
 
 
+def build_dashboard(user: dict) -> dict:
+    """The payload for a role's dashboard (also returned by sign-in)."""
+    if user["role"] == "admin":
+        return _admin_dashboard(user)
+    if user["role"] == "manager":
+        return _oversight_dashboard(user)
+    if user["role"] == "project_lead":
+        return _manager_dashboard(user)
+    return _member_dashboard(user)
+
+
 @bp.get("")
 @auth_required()
 def dashboard():
-    user = g.user
-    if user["role"] == "admin":
-        return ok(_admin_dashboard(user))
-    if user["role"] == "manager":
-        return ok(_oversight_dashboard(user))
-    if user["role"] == "project_lead":
-        return ok(_manager_dashboard(user))
-    return ok(_member_dashboard(user))
+    return ok(build_dashboard(g.user))

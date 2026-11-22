@@ -47,6 +47,11 @@ export function AuthProvider({ children }) {
     const response = await api.post('/auth/login', { email, password })
     setToken(response.data.token)
     setUser(response.data.user)
+    // Sign-in also returns the role's dashboard, so the first screen after it
+    // renders without waiting on another cold request.
+    if (response.data.dashboard) {
+      api.prime('/dashboard', undefined, { success: true, data: response.data.dashboard })
+    }
     resetWarmCache()
     warmWorkspace(response.data.user.role)
     return response.data.user
