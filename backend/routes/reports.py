@@ -246,10 +246,10 @@ def team_productivity():
 
 
 # ---------------------------------------------------------------------
-# System activity report (admin only)
+# System activity report (admin and manager)
 # ---------------------------------------------------------------------
 @bp.get("/system-activity")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def system_activity():
     start, end = _range()
     daily = query_all(

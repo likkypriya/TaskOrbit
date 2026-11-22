@@ -9,7 +9,10 @@ from config.settings import config
 from database import query_one
 from utils import ApiError
 
-ROLES = ("admin", "project_lead", "team_member")
+ROLES = ("admin", "manager", "project_lead", "team_member")
+
+# Roles that can see and act on the whole workspace.
+OVERSIGHT_ROLES = ("admin", "manager")
 
 PUBLIC_USER_FIELDS = (
     "user_id, name, email, role, account_status, job_title, phone, created_at"
@@ -87,4 +90,9 @@ def is_admin(user: dict | None = None) -> bool:
 
 
 def is_manager(user: dict | None = None) -> bool:
+    """A programme manager: whole workspace, but no user administration."""
+    return (user or current_user())["role"] == "manager"
+
+
+def is_project_lead(user: dict | None = None) -> bool:
     return (user or current_user())["role"] == "project_lead"

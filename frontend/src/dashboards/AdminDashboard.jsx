@@ -20,8 +20,12 @@ import { useResource } from '../hooks/useApi'
 import { CHART_COLORS, formatNumber, formatShortDate, percent } from '../lib/format'
 import { api } from '../services/api'
 
-const ROLE_LABELS = { admin: 'Admins', project_lead: 'Project leads', team_member: 'Team members' }
-const ROLE_FILLS = { admin: '#0b1220', project_lead: '#6366f1', team_member: '#a5b1fc' }
+const ROLE_LABELS = {
+  admin: 'Admins', manager: 'Managers', project_lead: 'Team leads', team_member: 'Team members',
+}
+const ROLE_FILLS = {
+  admin: '#0b1220', manager: '#7c3aed', project_lead: '#6366f1', team_member: '#a5b1fc',
+}
 const STATUS_FILLS = {
   'To Do': '#c3cbd9', 'In Progress': '#6366f1', 'Under Review': '#f59e0b', Completed: '#10b981',
 }
@@ -61,7 +65,7 @@ export default function AdminDashboard() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Total users" value={formatNumber(stats.total_users)} icon={UsersRound} tone="brand" hint={`${formatNumber(stats.active_users)} active`} />
-        <StatCard label="Project leads" value={formatNumber(stats.total_managers)} icon={UserCog} tone="ink" hint="Running projects" />
+        <StatCard label="Team leads" value={formatNumber(stats.total_managers)} icon={UserCog} tone="ink" hint="Running projects" />
         <StatCard label="Team members" value={formatNumber(stats.total_members)} icon={UserRound} tone="ink" hint="Doing the tasks" />
         <StatCard label="Teams" value={formatNumber(stats.total_teams)} icon={Layers} tone="emerald" hint="Cross-functional" />
       </div>

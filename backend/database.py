@@ -1,11 +1,25 @@
-"""MySQL access layer: connections, helpers and transactions."""
+"""MySQL access layer: pooled connections, helpers and transactions.
+
+Opening a MySQL connection costs a TCP handshake, an authentication exchange
+and (on managed hosts) a TLS negotiation — roughly 200 ms even on localhost and
+considerably more over the internet. Every API request needs several queries,
+so connecting per query made pages feel slow. Connections are now borrowed from
+a process-wide pool and reused for the whole request.
+"""
+import atexit
+import queue
 from contextlib import contextmanager
 from pathlib import Path
 
 import pymysql
+from flask import g, has_app_context
 from pymysql.cursors import DictCursor
 
 from config.settings import PROJECT_ROOT, config
+
+# Idle connections kept warm for the next request.
+_IDLE_CONNECTIONS: "queue.LifoQueue" = queue.LifoQueue()
+_MAX_IDLE = 8
 
 
 def ssl_options():
@@ -18,7 +32,7 @@ def ssl_options():
     return {"ca": str(ca)}
 
 
-def _connect(with_db: bool = True):
+def _connect(with_db: bool = True, autocommit: bool = False):
     return pymysql.connect(
         host=config.DB_HOST,
         port=config.DB_PORT,
@@ -27,25 +41,118 @@ def _connect(with_db: bool = True):
         database=config.DB_NAME if with_db else None,
         charset="utf8mb4",
         cursorclass=DictCursor,
-        autocommit=False,
+        autocommit=autocommit,
         ssl=ssl_options(),
     )
 
 
+# ---------------------------------------------------------------------
+# Connection pool
+# ---------------------------------------------------------------------
+def _discard(conn) -> None:
+    try:
+        conn.close()
+    except Exception:
+        pass
+
+
+def _checkout():
+    """Take a warm connection from the pool, or open a new one.
+
+    Pooled connections run in autocommit mode, so a finished read leaves no
+    open transaction behind and returning one to the pool needs no round trip.
+    """
+    while True:
+        try:
+            conn = _IDLE_CONNECTIONS.get_nowait()
+        except queue.Empty:
+            return _connect(autocommit=True)
+        try:
+            # Reconnects transparently if the server dropped the idle socket.
+            conn.ping(reconnect=True)
+            return conn
+        except Exception:
+            _discard(conn)
+
+
+def _checkin(conn) -> None:
+    try:
+        conn.rollback()
+    except Exception:
+        _discard(conn)
+        return
+    if _IDLE_CONNECTIONS.qsize() < _MAX_IDLE:
+        _IDLE_CONNECTIONS.put(conn)
+    else:
+        _discard(conn)
+
+
+def _safe_rollback(conn) -> None:
+    try:
+        conn.rollback()
+    except Exception:
+        pass
+
+
+@atexit.register
+def close_pool() -> None:
+    while True:
+        try:
+            _discard(_IDLE_CONNECTIONS.get_nowait())
+        except queue.Empty:
+            return
+
+
+def _request_connection():
+    """The connection bound to the current Flask request, if there is one."""
+    if not has_app_context():
+        return None
+    conn = g.get("_tms_connection")
+    if conn is None:
+        conn = _checkout()
+        g._tms_connection = conn
+    return conn
+
+
+def release_request_connection(_exc=None) -> None:
+    """Flask teardown hook: give the request's connection back to the pool."""
+    if not has_app_context():
+        return
+    conn = g.pop("_tms_connection", None)
+    if conn is not None:
+        _checkin(conn)
+
+
 @contextmanager
 def get_cursor(commit: bool = False):
-    """Yield a cursor inside a transaction; commit only when commit=True."""
-    conn = _connect()
+    """Yield a cursor, reusing one pooled connection per request.
+
+    Writes are committed immediately (pooled connections use autocommit), which
+    matches the previous behaviour where every ``execute`` committed on its own.
+    """
+    conn = _request_connection()
+    if conn is None:
+        conn = _checkout()
+        try:
+            with conn.cursor() as cur:
+                yield cur
+            if commit:
+                conn.commit()
+        except Exception:
+            _safe_rollback(conn)
+            raise
+        finally:
+            _checkin(conn)
+        return
+
     try:
         with conn.cursor() as cur:
             yield cur
         if commit:
             conn.commit()
     except Exception:
-        conn.rollback()
+        _safe_rollback(conn)
         raise
-    finally:
-        conn.close()
 
 
 def query_all(sql: str, params=None):
@@ -92,9 +199,15 @@ def transaction():
 
 def ping() -> bool:
     try:
-        conn = _connect()
-        conn.ping(reconnect=False)
-        conn.close()
-        return True
+        conn = _checkout()
     except Exception:
         return False
+    try:
+        conn.ping(reconnect=False)
+        return True
+    except Exception:
+        _discard(conn)
+        return False
+    finally:
+        if conn.open:
+            _checkin(conn)

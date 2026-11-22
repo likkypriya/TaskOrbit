@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
-import { PROJECT_STATUSES, PROJECT_STATUS_META, todayISO } from '../../lib/format'
+import { PROJECT_STATUSES, PROJECT_STATUS_META, ROLE_META, todayISO } from '../../lib/format'
 import { api } from '../../services/api'
 import { Spinner } from '../ui/Feedback'
 import Field from '../ui/Field'
@@ -23,7 +23,8 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
   const [busy, setBusy] = useState(false)
 
   const isEdit = Boolean(project?.project_id)
-  const isAdmin = user?.role === 'admin'
+  // Admins and managers can put any lead or manager in charge of a project.
+  const canAssignManager = user?.role === 'admin' || user?.role === 'manager'
 
   useEffect(() => {
     if (!open) return
@@ -41,19 +42,19 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
           : (project.teams || []).map((team) => team.team_id),
       })
     } else {
-      setForm({ ...EMPTY, manager_id: isAdmin ? '' : user?.user_id })
+      setForm({ ...EMPTY, manager_id: canAssignManager ? '' : user?.user_id })
     }
-  }, [open, project, isAdmin, user?.user_id])
+  }, [open, project, canAssignManager, user?.user_id])
 
   useEffect(() => {
     if (!open) return
     api.get('/teams').then((res) => setTeams(res.data || [])).catch(() => setTeams([]))
-    if (isAdmin) {
+    if (canAssignManager) {
       api.get('/users/options')
         .then((res) => setManagers((res.data || []).filter((row) => row.role !== 'team_member')))
         .catch(() => setManagers([]))
     }
-  }, [open, isAdmin])
+  }, [open, canAssignManager])
 
   const toggleTeam = (teamId) => {
     setForm((current) => ({
@@ -70,7 +71,7 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
     if (form.start_date && form.deadline && form.deadline < form.start_date) {
       next.deadline = 'Deadline cannot be before the start date.'
     }
-    if (isAdmin && !isEdit && !form.manager_id) next.manager_id = 'Assign a project manager.'
+    if (canAssignManager && !isEdit && !form.manager_id) next.manager_id = 'Assign a project manager.'
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -82,7 +83,7 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
     try {
       const payload = {
         ...form,
-        manager_id: isAdmin
+        manager_id: canAssignManager
           ? form.manager_id
           : user?.role === 'project_lead' ? user?.user_id : null,
         start_date: form.start_date || null,
@@ -148,7 +149,7 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {isAdmin && (
+          {canAssignManager && (
             <Field label="Project manager" error={errors.manager_id} required>
               <select
                 className="field"
@@ -158,7 +159,7 @@ export default function ProjectFormModal({ open, onClose, project, onSaved }) {
                 <option value="">Select a manager</option>
                 {managers.map((manager) => (
                   <option key={manager.user_id} value={manager.user_id}>
-                    {manager.name} · {manager.role === 'admin' ? 'Admin' : 'Project lead'}
+                    {manager.name} · {ROLE_META[manager.role]?.label || manager.role}
                   </option>
                 ))}
               </select>

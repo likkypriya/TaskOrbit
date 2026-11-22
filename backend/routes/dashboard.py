@@ -126,6 +126,74 @@ def _manager_dashboard(user: dict):
     }
 
 
+def _oversight_dashboard(user: dict):
+    """Programme manager view: every project, team and task in the workspace."""
+    counts = query_one(
+        """SELECT
+             (SELECT COUNT(*) FROM projects) AS total_projects,
+             (SELECT COUNT(*) FROM projects WHERE status = 'active') AS active_projects,
+             (SELECT COUNT(*) FROM projects WHERE status = 'planning') AS planning_projects,
+             (SELECT COUNT(*) FROM projects WHERE status = 'completed') AS completed_projects,
+             (SELECT COUNT(*) FROM tasks) AS total_tasks,
+             (SELECT COUNT(*) FROM tasks WHERE status = 'Completed') AS completed_tasks,
+             (SELECT COUNT(*) FROM tasks WHERE status <> 'Completed') AS pending_tasks,
+             (SELECT COUNT(*) FROM tasks WHERE status = 'In Progress') AS in_progress_tasks,
+             (SELECT COUNT(*) FROM tasks WHERE status = 'Under Review') AS review_tasks,
+             (SELECT COUNT(*) FROM tasks WHERE status <> 'Completed'
+                AND deadline IS NOT NULL AND deadline < CURDATE()) AS overdue_tasks,
+             (SELECT COUNT(*) FROM teams) AS total_teams,
+             (SELECT COUNT(DISTINCT user_id) FROM team_members) AS total_members,
+             COALESCE((SELECT ROUND(AVG(CASE status
+                 WHEN 'To Do' THEN 0 WHEN 'In Progress' THEN 40
+                 WHEN 'Under Review' THEN 75 ELSE 100 END)) FROM tasks), 0) AS overall_progress"""
+    ) or {}
+
+    status_rows = query_all("SELECT status, COUNT(*) AS count FROM tasks GROUP BY status")
+    project_rows = query_all(
+        """SELECT p.project_id, p.project_name, p.status, p.deadline,
+                  m.name AS manager_name,
+                  COUNT(t.task_id) AS total_tasks,
+                  SUM(t.status = 'Completed') AS completed_tasks,
+                  SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks,
+                  COALESCE(ROUND(AVG(CASE t.status
+                      WHEN 'To Do' THEN 0 WHEN 'In Progress' THEN 40
+                      WHEN 'Under Review' THEN 75 ELSE 100 END)), 0) AS progress
+             FROM projects p
+             LEFT JOIN users m ON m.user_id = p.manager_id
+             LEFT JOIN tasks t ON t.project_id = p.project_id
+            GROUP BY p.project_id, p.project_name, p.status, p.deadline, m.name
+            ORDER BY (p.status = 'completed'), p.deadline IS NULL, p.deadline ASC LIMIT 10"""
+    )
+    member_rows = query_all(
+        """SELECT u.user_id, u.name,
+                  COUNT(t.task_id) AS total_tasks,
+                  SUM(t.status = 'Completed') AS completed_tasks,
+                  SUM(t.status <> 'Completed' AND t.deadline < CURDATE()) AS overdue_tasks
+             FROM users u
+             JOIN team_members tm ON tm.user_id = u.user_id
+             LEFT JOIN tasks t ON t.assigned_to = u.user_id
+            WHERE u.account_status = 'active'
+            GROUP BY u.user_id, u.name
+            ORDER BY total_tasks DESC, u.name LIMIT 10"""
+    )
+    activity = query_all(
+        """SELECT al.activity_id, al.action, al.entity_type, al.created_at,
+                  u.name AS user_name, u.role AS user_role
+             FROM activity_logs al LEFT JOIN users u ON u.user_id = al.user_id
+            ORDER BY al.created_at DESC LIMIT 8"""
+    )
+
+    return {
+        "role": "manager",
+        "stats": counts,
+        "status_distribution": _fill_statuses(status_rows),
+        "project_progress": project_rows,
+        "member_contributions": member_rows,
+        "upcoming_deadlines": _upcoming("1 = 1", []),
+        "recent_activity": activity,
+    }
+
+
 def _member_dashboard(user: dict):
     uid = user["user_id"]
     counts = query_one(
@@ -255,6 +323,8 @@ def dashboard():
     user = g.user
     if user["role"] == "admin":
         return ok(_admin_dashboard(user))
+    if user["role"] == "manager":
+        return ok(_oversight_dashboard(user))
     if user["role"] == "project_lead":
         return ok(_manager_dashboard(user))
     return ok(_member_dashboard(user))

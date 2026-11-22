@@ -3,10 +3,23 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 const TOKEN_KEY = 'taskorbit.token'
 
+// Navigating between pages re-reads the same lists and summaries. Serving those
+// GETs from a very short-lived cache (and de-duplicating parallel ones) makes
+// page changes instant; any write clears it so nothing stale is ever shown.
+const GET_CACHE_TTL_MS = 15000
+const getCache = new Map()
+const pendingGets = new Map()
+
 let authToken = localStorage.getItem(TOKEN_KEY) || null
+
+function clearGetCache() {
+  getCache.clear()
+  pendingGets.clear()
+}
 
 export function setToken(token) {
   authToken = token
+  clearGetCache()
   if (token) localStorage.setItem(TOKEN_KEY, token)
   else localStorage.removeItem(TOKEN_KEY)
 }
@@ -35,7 +48,7 @@ function buildQuery(params) {
   return query ? `?${query}` : ''
 }
 
-async function request(path, { method = 'GET', body, query, isForm = false } = {}) {
+async function performRequest(path, { method = 'GET', body, query, isForm = false } = {}) {
   const headers = {}
   if (authToken) headers.Authorization = `Bearer ${authToken}`
   if (body && !isForm) headers['Content-Type'] = 'application/json'
@@ -71,6 +84,32 @@ async function request(path, { method = 'GET', body, query, isForm = false } = {
   }
 
   return typeof payload === 'object' ? payload : { success: true, data: payload }
+}
+
+async function request(path, options = {}) {
+  const { method = 'GET', query } = options
+  if (method !== 'GET') {
+    // A write invalidates every cached read so the next render is fresh.
+    clearGetCache()
+    return performRequest(path, options)
+  }
+
+  const key = `${path}${buildQuery(query)}`
+  const cached = getCache.get(key)
+  if (cached && Date.now() - cached.savedAt < GET_CACHE_TTL_MS) return cached.payload
+
+  const pending = pendingGets.get(key)
+  if (pending) return pending
+
+  const promise = performRequest(path, options)
+  pendingGets.set(key, promise)
+  try {
+    const payload = await promise
+    getCache.set(key, { payload, savedAt: Date.now() })
+    return payload
+  } finally {
+    pendingGets.delete(key)
+  }
 }
 
 export const api = {

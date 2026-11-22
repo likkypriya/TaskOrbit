@@ -48,7 +48,9 @@ export default function Reports() {
   const [to, setTo] = useState(todayISO())
   const [exporting, setExporting] = useState(false)
 
-  const tabs = TABS.filter((item) => !item.adminOnly || user?.role === 'admin')
+  const tabs = TABS.filter(
+    (item) => !item.adminOnly || ['admin', 'manager'].includes(user?.role),
+  )
   const active = tabs.find((item) => item.key === tab) || tabs[0]
 
   const { data: payload, loading, error, reload } = useResource(

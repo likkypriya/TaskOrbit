@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 
+import { InlineLoader } from '../ui/Feedback'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 
@@ -36,7 +37,9 @@ export default function AppLayout() {
           onOpenMobile={() => setMobileOpen(true)}
         />
         <main className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6 sm:py-6">
-          <Outlet />
+          <Suspense fallback={<div className="card p-6"><InlineLoader label="Opening…" /></div>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

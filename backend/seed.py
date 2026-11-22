@@ -27,6 +27,7 @@ def stamp(days_ago: float, hour: int = 10) -> datetime:
 USERS = [
     # name, email, role, job_title, password, status
     ("Aarthi Menon", "admin@tms.dev", "admin", "Class In-charge, CSE", "Admin@123", "active"),
+    ("Kavya Reddy", "manager@tms.dev", "manager", "Programme Manager, CSE", "Manager@123", "active"),
     ("Rohit Sharma", "rohit@tms.dev", "project_lead", "CSE, Final Year", "Manager@123", "active"),
     ("Neha Kapoor", "neha@tms.dev", "project_lead", "IT, Final Year", "Manager@123", "active"),
     ("Aditya Rao", "aditya@tms.dev", "team_member", "CSE, Final Year", "Member@123", "active"),
@@ -374,8 +375,8 @@ def run_seed():
 
     print(f"Seeded {len(USERS)} users, {len(TEAMS)} teams, {len(PROJECTS)} projects, "
           f"{len(TASKS)} tasks, {len(COMMENTS)} comments, {len(ATTACHMENTS)} attachments.")
-    print("Sign in with admin@tms.dev / Admin@123, rohit@tms.dev / Manager@123 "
-          "or aditya@tms.dev / Member@123")
+    print("Sign in with admin@tms.dev / Admin@123, manager@tms.dev / Manager@123, "
+          "rohit@tms.dev / Manager@123 or aditya@tms.dev / Member@123")
 
 
 if __name__ == "__main__":

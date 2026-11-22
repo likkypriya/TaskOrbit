@@ -20,8 +20,8 @@ const NAV_ITEMS = [
 ]
 
 const ADMIN_ITEMS = [
-  { to: '/users', label: 'User Management', icon: UserCog },
-  { to: '/activity', label: 'Activity Log', icon: Activity },
+  { to: '/users', label: 'User Management', icon: UserCog, roles: ['admin'] },
+  { to: '/activity', label: 'Activity Log', icon: Activity, roles: ['admin', 'manager'] },
 ]
 
 function NavItem({ item, collapsed, onNavigate }) {
@@ -44,6 +44,7 @@ function NavItem({ item, collapsed, onNavigate }) {
 export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const adminItems = ADMIN_ITEMS.filter((item) => item.roles.includes(user?.role))
 
   const handleLogout = async () => {
     await logout()
@@ -118,7 +119,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
             <NavItem key={item.to} item={item} collapsed={collapsed} onNavigate={onCloseMobile} />
           ))}
 
-          {user?.role === 'admin' && (
+          {adminItems.length > 0 && (
             <>
               {!collapsed && (
                 <p className="px-3 pb-1.5 pt-5 text-[10px] font-bold uppercase tracking-[0.14em] text-white/35">
@@ -126,7 +127,7 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
                 </p>
               )}
               {collapsed && <div className="mx-auto my-2 h-px w-8 bg-white/10" />}
-              {ADMIN_ITEMS.map((item) => (
+              {adminItems.map((item) => (
                 <NavItem key={item.to} item={item} collapsed={collapsed} onNavigate={onCloseMobile} />
               ))}
             </>

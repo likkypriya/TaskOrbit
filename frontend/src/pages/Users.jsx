@@ -101,10 +101,11 @@ export default function Users() {
         )}
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {[
           { label: 'Total users', value: summary.total_users, icon: UsersRound, tone: 'text-ink-900' },
-          { label: 'Project leads', value: summary.managers, icon: UserRound, tone: 'text-brand-700' },
+          { label: 'Managers', value: summary.oversight_managers, icon: UserRound, tone: 'text-violet-600' },
+          { label: 'Team leads', value: summary.managers, icon: UserRound, tone: 'text-brand-700' },
           { label: 'Team members', value: summary.members, icon: UsersRound, tone: 'text-violet-600' },
           { label: 'Active', value: summary.active_users, icon: UsersRound, tone: 'text-emerald-600' },
           { label: 'Inactive', value: summary.inactive_users, icon: UsersRound, tone: 'text-rose-600' },

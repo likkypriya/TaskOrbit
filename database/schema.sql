@@ -31,7 +31,7 @@ CREATE TABLE users (
   name          VARCHAR(120) NOT NULL,
   email         VARCHAR(190) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
-  role          ENUM('admin', 'project_lead', 'team_member') NOT NULL DEFAULT 'team_member',
+  role          ENUM('admin', 'project_lead', 'team_member', 'manager') NOT NULL DEFAULT 'team_member',
   account_status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
   job_title     VARCHAR(120) NULL,
   phone         VARCHAR(40) NULL,

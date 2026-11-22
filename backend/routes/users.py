@@ -11,7 +11,7 @@ from utils import (
 
 bp = Blueprint("users", __name__, url_prefix="/api/users")
 
-ROLES = ("admin", "project_lead", "team_member")
+ROLES = ("admin", "manager", "project_lead", "team_member")
 STATUSES = ("active", "inactive")
 
 USER_LIST_SQL = """
@@ -85,6 +85,7 @@ def list_users():
     summary = query_one(
         """SELECT COUNT(*) AS total_users,
                   SUM(role = 'admin') AS admins,
+                  SUM(role = 'manager') AS oversight_managers,
                   SUM(role = 'project_lead') AS managers,
                   SUM(role = 'team_member') AS members,
                   SUM(account_status = 'active') AS active_users,
@@ -96,7 +97,7 @@ def list_users():
 
 
 @bp.get("/options")
-@auth_required("admin", "project_lead")
+@auth_required("admin", "manager", "project_lead")
 def user_options():
     """Lightweight list used by assignment dropdowns."""
     rows = query_all(

@@ -1,7 +1,7 @@
 export const STATUSES = ['To Do', 'In Progress', 'Under Review', 'Completed']
 export const PRIORITIES = ['High', 'Medium', 'Low']
 export const PROJECT_STATUSES = ['planning', 'active', 'on_hold', 'completed']
-export const ROLES = ['admin', 'project_lead', 'team_member']
+export const ROLES = ['admin', 'manager', 'project_lead', 'team_member']
 
 export const STATUS_META = {
   'To Do': {
@@ -41,7 +41,8 @@ export const PROJECT_STATUS_META = {
 
 export const ROLE_META = {
   admin: { label: 'Admin', short: 'Admin', chip: 'bg-ink-900 text-white' },
-  project_lead: { label: 'Project Lead', short: 'Lead', chip: 'bg-brand-100 text-brand-800' },
+  manager: { label: 'Manager', short: 'Manager', chip: 'bg-violet-100 text-violet-800' },
+  project_lead: { label: 'Team Lead', short: 'Lead', chip: 'bg-brand-100 text-brand-800' },
   team_member: { label: 'Team Member', short: 'Member', chip: 'bg-lav-200 text-brand-800' },
 }
 

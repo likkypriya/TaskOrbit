@@ -1,4 +1,4 @@
-"""System activity log (administrator)."""
+"""System activity log (administrator and manager)."""
 from flask import Blueprint, request
 
 from database import query_all, query_one
@@ -9,7 +9,7 @@ bp = Blueprint("activity", __name__, url_prefix="/api/activity")
 
 
 @bp.get("")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def list_activity():
     search = (request.args.get("search") or "").strip()
     entity_type = request.args.get("entity_type") or ""

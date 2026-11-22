@@ -154,7 +154,7 @@ export default function Projects() {
       {items.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((project) => {
-            const canEdit = user?.role === 'admin'
+            const canEdit = ['admin', 'manager'].includes(user?.role)
               || project.manager_id === user?.user_id
               || project.created_by === user?.user_id
             const days = daysFromToday(project.deadline)

@@ -101,7 +101,7 @@ def get_team(team_id: int):
 
 
 @bp.post("")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def create_team():
     data = get_json(request.get_json(silent=True) or {})
     name = text(data.get("team_name"), "Team name", 120, required=True)
@@ -132,7 +132,7 @@ def create_team():
 
 
 @bp.put("/<int:team_id>")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def update_team(team_id: int):
     team = access.get_team(team_id)
     if not team:
@@ -155,7 +155,7 @@ def update_team(team_id: int):
 
 
 @bp.delete("/<int:team_id>")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def delete_team(team_id: int):
     team = access.get_team(team_id)
     if not team:
@@ -166,7 +166,7 @@ def delete_team(team_id: int):
 
 
 @bp.post("/<int:team_id>/members")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def add_members(team_id: int):
     team = access.get_team(team_id)
     if not team:
@@ -201,7 +201,7 @@ def add_members(team_id: int):
 
 
 @bp.delete("/<int:team_id>/members/<int:user_id>")
-@auth_required("admin")
+@auth_required("admin", "manager")
 def remove_member(team_id: int, user_id: int):
     team = access.get_team(team_id)
     if not team:

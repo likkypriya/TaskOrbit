@@ -13,12 +13,13 @@ import { ROLE_META } from '../lib/format'
 
 const DEMO_ACCOUNTS = [
   { role: 'admin', email: 'admin@tms.dev', password: 'Admin@123', name: 'Aarthi Menon' },
+  { role: 'manager', email: 'manager@tms.dev', password: 'Manager@123', name: 'Kavya Reddy' },
   { role: 'project_lead', email: 'rohit@tms.dev', password: 'Manager@123', name: 'Rohit Sharma' },
   { role: 'team_member', email: 'aditya@tms.dev', password: 'Member@123', name: 'Aditya Rao' },
 ]
 
 const HIGHLIGHTS = [
-  { icon: ShieldCheck, text: 'Role-based access for admins, project leads and team members' },
+  { icon: ShieldCheck, text: 'Role-based access for admins, managers, team leads and members' },
   { icon: Sparkles, text: 'Live project health, task flow and deadline tracking' },
   { icon: UsersRound, text: 'Teams, comments and files in one shared workspace' },
 ]

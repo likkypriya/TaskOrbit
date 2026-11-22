@@ -1,28 +1,36 @@
 import {
-  AlertTriangle, CheckCircle2, ClipboardList, Clock3, FolderKanban, Layers, Plus,
-  TrendingUp, UsersRound,
+  AlertTriangle, BarChart3, CheckCircle2, ClipboardList, Clock3, FolderKanban, Layers,
+  Plus, TrendingUp, UsersRound,
 } from 'lucide-react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Link } from 'react-router-dom'
 
+import ChartCard, { ChartTooltip } from '../components/charts/ChartCard'
 import ActivityFeed from '../components/dashboard/ActivityFeed'
 import DashboardHeader from '../components/dashboard/DashboardHeader'
 import DeadlineList from '../components/dashboard/DeadlineList'
-import ChartCard, { ChartTooltip } from '../components/charts/ChartCard'
 import Avatar from '../components/ui/Avatar'
-import { PriorityBadge, StatusBadge } from '../components/ui/Badge'
+import { ProjectStatusBadge } from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
 import { ErrorState, LoadingBlock } from '../components/ui/Feedback'
 import ProgressBar from '../components/ui/ProgressBar'
 import StatCard from '../components/ui/StatCard'
 import { useResource } from '../hooks/useApi'
-import { CHART_COLORS, formatNumber, percent, STATUS_META } from '../lib/format'
+import { formatNumber, formatShortDate, percent, STATUS_META } from '../lib/format'
 import { api } from '../services/api'
 
+const STATUS_FILLS = {
+  'To Do': '#c3cbd9', 'In Progress': '#6366f1', 'Under Review': '#f59e0b', Completed: '#10b981',
+}
+
+/**
+ * Manager dashboard: programme-wide visibility. A manager oversees every
+ * project, team and task (but does not administer user accounts).
+ */
 export default function ManagerDashboard() {
   const { data, loading, error, reload } = useResource(() => api.get('/dashboard'), [])
 
-  if (loading && !data) return <LoadingBlock label="Loading your dashboard…" rows={5} />
+  if (loading && !data) return <LoadingBlock label="Loading workspace overview…" rows={5} />
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!data) return null
 
@@ -34,11 +42,11 @@ export default function ManagerDashboard() {
   return (
     <div className="fade-in">
       <DashboardHeader
-        subtitle={`You are managing ${formatNumber(stats.total_projects)} projects and ${formatNumber(stats.total_tasks)} tasks across ${formatNumber(stats.team_size)} team members.`}
+        subtitle={`Overseeing ${formatNumber(stats.total_projects)} projects, ${formatNumber(stats.total_tasks)} tasks and ${formatNumber(stats.total_teams)} teams with ${formatNumber(stats.total_members)} people.`}
         actions={(
           <>
             <Link to="/reports" className="btn-ghost">
-              <TrendingUp size={15} /> Progress report
+              <BarChart3 size={15} /> Reports
             </Link>
             <Link to="/projects" className="btn-primary">
               <Plus size={15} /> New project
@@ -48,30 +56,23 @@ export default function ManagerDashboard() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total projects" value={formatNumber(stats.total_projects)} icon={FolderKanban} tone="brand" hint={`${formatNumber(stats.completed_projects)} completed`} />
-        <StatCard label="Active projects" value={formatNumber(stats.active_projects)} icon={Layers} tone="emerald" hint="Currently in delivery" />
-        <StatCard label="Total tasks" value={formatNumber(stats.total_tasks)} icon={ClipboardList} tone="ink" hint="Across your projects" />
+        <StatCard label="Active projects" value={formatNumber(stats.active_projects)} icon={FolderKanban} tone="brand" hint={`${formatNumber(stats.total_projects)} in total`} />
+        <StatCard label="Total tasks" value={formatNumber(stats.total_tasks)} icon={ClipboardList} tone="ink" hint={`${formatNumber(stats.pending_tasks)} still open`} />
         <StatCard label="Completed tasks" value={formatNumber(stats.completed_tasks)} icon={CheckCircle2} tone="emerald" hint="Signed off" />
+        <StatCard label="Overdue tasks" value={formatNumber(stats.overdue_tasks)} icon={AlertTriangle} tone="rose" hint="Past deadline" />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Pending tasks" value={formatNumber(stats.pending_tasks)} icon={Clock3} tone="amber" hint="Still in flight" />
-        <StatCard label="Overdue tasks" value={formatNumber(stats.overdue_tasks)} icon={AlertTriangle} tone="rose" hint="Past deadline" />
-        <StatCard
-          label="Overall progress"
-          value={percent(stats.overall_progress)}
-          icon={TrendingUp}
-          tone="brand"
-          progress={Number(stats.overall_progress || 0)}
-          hint="Weighted by task status"
-        />
-        <StatCard label="Team size" value={formatNumber(stats.team_size)} icon={UsersRound} tone="ink" hint="Members on your projects" />
+        <StatCard label="Overall progress" value={percent(stats.overall_progress)} icon={TrendingUp} tone="brand" progress={Number(stats.overall_progress || 0)} hint="Across every task" />
+        <StatCard label="Teams" value={formatNumber(stats.total_teams)} icon={Layers} tone="emerald" hint="Cross-functional" />
+        <StatCard label="Team members" value={formatNumber(stats.total_members)} icon={UsersRound} tone="ink" hint="Active contributors" />
+        <StatCard label="Planning stage" value={formatNumber(stats.planning_projects)} icon={Clock3} tone="amber" hint="Not started yet" />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.25fr]">
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.35fr]">
         <ChartCard
           title="Task status distribution"
-          subtitle="Where work currently stands"
+          subtitle="Where work stands across the workspace"
           height={240}
           empty={statusData.length === 0}
         >
@@ -89,18 +90,7 @@ export default function ManagerDashboard() {
                     stroke="none"
                   >
                     {statusData.map((entry) => (
-                      <Cell
-                        key={entry.status}
-                        fill={STATUS_META[entry.status]?.dot?.replace('bg-', '#') || '#6366f1'}
-                        style={{
-                          fill: {
-                            'To Do': '#c3cbd9',
-                            'In Progress': '#6366f1',
-                            'Under Review': '#f59e0b',
-                            Completed: '#10b981',
-                          }[entry.status] || '#6366f1',
-                        }}
-                      />
+                      <Cell key={entry.status} fill={STATUS_FILLS[entry.status] || '#6366f1'} />
                     ))}
                   </Pie>
                   <Tooltip content={<ChartTooltip suffix=" tasks" />} />
@@ -121,43 +111,62 @@ export default function ManagerDashboard() {
           </div>
         </ChartCard>
 
-        <section className="card p-5">
-          <div className="mb-4 flex items-center justify-between">
+        <section className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <div>
-              <h2 className="section-title">Project progress</h2>
-              <p className="mt-0.5 text-[11.5px] text-ink-400">Average completion across tasks</p>
+              <h2 className="section-title">Project portfolio</h2>
+              <p className="mt-0.5 text-[11.5px] text-ink-400">Deadline order, with owner and progress</p>
             </div>
             <Link to="/projects" className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700">
               View all
             </Link>
           </div>
           {projects.length === 0 ? (
-            <EmptyState icon={FolderKanban} title="No projects yet" description="Create your first project to start tracking progress." />
+            <div className="p-5">
+              <EmptyState icon={FolderKanban} title="No projects yet" description="Create a project to start tracking delivery." />
+            </div>
           ) : (
-            <ul className="space-y-3.5">
-              {projects.slice(0, 5).map((project) => (
-                <li key={project.project_id}>
-                  <Link to={`/projects/${project.project_id}`} className="group block">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="truncate text-[12.5px] font-semibold text-ink-800 group-hover:text-brand-700">
-                        {project.project_name}
-                      </span>
-                      <span className="shrink-0 text-[11.5px] font-bold text-ink-600">
-                        {percent(project.progress)}
-                      </span>
-                    </div>
-                    <ProgressBar
-                      value={project.progress}
-                      height="h-1.5"
-                      tone={project.status === 'completed' ? 'emerald' : 'brand'}
-                    />
-                    <p className="mt-1 text-[10.5px] text-ink-400">
-                      {project.completed_tasks || 0} of {project.total_tasks || 0} tasks complete
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Lead</th>
+                    <th>Status</th>
+                    <th>Deadline</th>
+                    <th className="w-[24%]">Progress</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {projects.map((project) => (
+                    <tr key={project.project_id}>
+                      <td>
+                        <Link to={`/projects/${project.project_id}`} className="font-semibold text-ink-800 hover:text-brand-700">
+                          {project.project_name}
+                        </Link>
+                        <p className="text-[10.5px] text-ink-400">
+                          {project.completed_tasks || 0}/{project.total_tasks || 0} tasks
+                          {Number(project.overdue_tasks) > 0 && (
+                            <span className="ml-1 text-rose-600">· {project.overdue_tasks} overdue</span>
+                          )}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap text-[12px]">{project.manager_name || '—'}</td>
+                      <td><ProjectStatusBadge status={project.status} /></td>
+                      <td className="whitespace-nowrap text-[12px]">{formatShortDate(project.deadline)}</td>
+                      <td>
+                        <div className="flex items-center gap-2">
+                          <ProgressBar value={project.progress} height="h-1.5" tone={project.status === 'completed' ? 'emerald' : 'brand'} />
+                          <span className="w-9 shrink-0 text-right text-[11px] font-semibold text-ink-600">
+                            {percent(project.progress)}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>
@@ -167,7 +176,7 @@ export default function ManagerDashboard() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="section-title">Upcoming deadlines</h2>
-              <p className="mt-0.5 text-[11.5px] text-ink-400">Next two weeks</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-400">Next two weeks, all projects</p>
             </div>
             <Link to="/calendar" className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700">
               Calendar
@@ -179,9 +188,12 @@ export default function ManagerDashboard() {
         <section className="card p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="section-title">Recent team activity</h2>
-              <p className="mt-0.5 text-[11.5px] text-ink-400">Latest updates from your teams</p>
+              <h2 className="section-title">Recent activity</h2>
+              <p className="mt-0.5 text-[11.5px] text-ink-400">Latest updates across the workspace</p>
             </div>
+            <Link to="/activity" className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700">
+              Full log
+            </Link>
           </div>
           <ActivityFeed items={data.recent_activity || []} />
         </section>
@@ -190,16 +202,16 @@ export default function ManagerDashboard() {
       <section className="card mt-4 overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div>
-            <h2 className="section-title">Team contributions</h2>
-            <p className="mt-0.5 text-[11.5px] text-ink-400">Task load and delivery per member</p>
+            <h2 className="section-title">Member workload</h2>
+            <p className="mt-0.5 text-[11.5px] text-ink-400">Task load and delivery per person</p>
           </div>
           <Link to="/team" className="text-[11.5px] font-semibold text-brand-600 hover:text-brand-700">
-            My team
+            Teams
           </Link>
         </div>
         {contributions.length === 0 ? (
           <div className="p-5">
-            <EmptyState icon={UsersRound} title="No members assigned" description="Add teams to your projects to see contributions here." />
+            <EmptyState icon={UsersRound} title="No members assigned" description="Add people to teams to see workload here." />
           </div>
         ) : (
           <div className="table-wrap">
@@ -250,8 +262,8 @@ export default function ManagerDashboard() {
         {[
           { label: 'In progress', value: stats.in_progress_tasks, tone: 'text-brand-600' },
           { label: 'Under review', value: stats.review_tasks, tone: 'text-amber-600' },
-          { label: 'Planning stage', value: stats.planning_projects, tone: 'text-ink-600' },
           { label: 'Completed projects', value: stats.completed_projects, tone: 'text-emerald-600' },
+          { label: 'Open tasks', value: stats.pending_tasks, tone: 'text-ink-600' },
         ].map((item) => (
           <div key={item.label} className="card flex items-center justify-between px-4 py-3">
             <span className="text-[12px] text-ink-500">{item.label}</span>

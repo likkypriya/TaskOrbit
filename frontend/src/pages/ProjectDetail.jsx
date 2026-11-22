@@ -44,7 +44,7 @@ export default function ProjectDetail() {
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!project) return null
 
-  const canManage = user?.role === 'admin'
+  const canManage = ['admin', 'manager'].includes(user?.role)
     || project.manager_id === user?.user_id
     || project.created_by === user?.user_id
   const visual = projectVisual(project)

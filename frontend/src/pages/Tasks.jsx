@@ -88,7 +88,13 @@ export default function Tasks() {
       <PageHeader
         icon={ClipboardList}
         title="Tasks"
-        subtitle={user?.role === 'team_member' ? 'Everything assigned to you, in one list.' : 'Track every task across your projects.'}
+        subtitle={
+          user?.role === 'team_member'
+            ? 'Everything assigned to you, in one list.'
+            : user?.role === 'manager'
+              ? 'Every task across the workspace, in one list.'
+              : 'Track every task across your projects.'
+        }
         actions={(
           <button type="button" className="btn-primary" onClick={() => { setEditing(null); setShowForm(true) }}>
             <Plus size={15} /> New task

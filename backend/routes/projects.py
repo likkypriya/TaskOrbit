@@ -111,7 +111,8 @@ def create_project():
                        {"deadline": "Must be after the start date."})
 
     manager_id = parse_int(data.get("manager_id"), "Project lead")
-    if g.user["role"] == "project_lead":
+    if g.user["role"] in ("project_lead", "manager"):
+        # Leads and managers own the projects they create.
         manager_id = g.user["user_id"]
     elif g.user["role"] == "team_member":
         # Team members own what they create; a lead is assigned separately.
@@ -121,9 +122,9 @@ def create_project():
             "SELECT user_id, role FROM users WHERE user_id = %s AND account_status = 'active'",
             (manager_id,),
         )
-        if not manager or manager["role"] not in ("project_lead", "admin"):
+        if not manager or manager["role"] not in ("project_lead", "manager", "admin"):
             raise ApiError("Select a valid project lead.", 422,
-                           {"manager_id": "Must be a project lead."})
+                           {"manager_id": "Must be a project lead or manager."})
 
     status = parse_enum(data.get("status"), STATUSES, "Status", default="planning")
 
@@ -168,7 +169,7 @@ def update_project(project_id: int):
 
     requested_manager = parse_int(data.get("manager_id"), "Project lead")
     manager_id = project["manager_id"]
-    if g.user["role"] == "admin":
+    if g.user["role"] in ("admin", "manager"):
         manager_id = requested_manager or manager_id
     elif g.user["role"] == "project_lead" and requested_manager and requested_manager != g.user["user_id"]:
         raise ApiError("Project leads cannot reassign ownership of their projects.", 403)

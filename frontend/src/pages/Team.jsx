@@ -36,7 +36,7 @@ export default function Team() {
   )
   const { data: performance } = useResource(() => api.get('/reports/team-productivity'), [])
   const teams = data || []
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = ['admin', 'manager'].includes(user?.role)
 
   const perfById = Object.fromEntries(
     (performance?.items || []).map((row) => [row.team_id, row]),

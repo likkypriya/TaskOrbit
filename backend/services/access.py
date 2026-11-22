@@ -4,6 +4,7 @@ Every route uses these helpers so visibility rules live in one place and are
 enforced on the server, not just in the React UI.
 """
 from database import query_one
+from middleware.auth import OVERSIGHT_ROLES
 from utils import ApiError
 
 TASK_SELECT = """
@@ -68,7 +69,7 @@ LEFT JOIN users l ON l.user_id = tm.lead_id
 # Visibility scopes
 # ---------------------------------------------------------------------
 def task_scope(user: dict):
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return "1 = 1", []
     if user["role"] == "project_lead":
         return "p.manager_id = %s", [user["user_id"]]
@@ -79,7 +80,7 @@ def task_scope(user: dict):
 
 
 def project_scope(user: dict):
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return "1 = 1", []
     if user["role"] == "project_lead":
         return "p.manager_id = %s", [user["user_id"]]
@@ -96,7 +97,7 @@ def project_scope(user: dict):
 
 
 def team_scope(user: dict):
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return "1 = 1", []
     if user["role"] == "project_lead":
         return (
@@ -133,7 +134,7 @@ def require_project_view(user: dict, project_id: int) -> dict:
     project = get_project(project_id)
     if not project:
         raise ApiError("Project not found.", 404)
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return project
     if user["role"] == "project_lead":
         if project["manager_id"] != user["user_id"]:
@@ -158,7 +159,7 @@ def require_project_view(user: dict, project_id: int) -> dict:
 
 def require_project_manage(user: dict, project_id: int) -> dict:
     project = require_project_view(user, project_id)
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return project
     if user["role"] == "project_lead" and project["manager_id"] == user["user_id"]:
         return project
@@ -171,7 +172,7 @@ def require_task_view(user: dict, task_id: int) -> dict:
     task = get_task(task_id)
     if not task:
         raise ApiError("Task not found.", 404)
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return task
     if user["role"] == "project_lead":
         if task["manager_id"] != user["user_id"]:
@@ -192,9 +193,9 @@ def require_task_view(user: dict, task_id: int) -> dict:
 
 
 def require_task_manage(user: dict, task_id: int) -> dict:
-    """Full edit/delete rights (admin or the owning project lead)."""
+    """Full edit/delete rights (admin, manager or the owning project lead)."""
     task = require_task_view(user, task_id)
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return task
     if user["role"] == "project_lead" and task["manager_id"] == user["user_id"]:
         return task
@@ -206,7 +207,7 @@ def require_task_manage(user: dict, task_id: int) -> dict:
 def require_task_owner(user: dict, task_id: int) -> dict:
     """Assignee-level rights (status updates, comments, attachments)."""
     task = require_task_view(user, task_id)
-    if user["role"] == "admin":
+    if user["role"] in OVERSIGHT_ROLES:
         return task
     if user["role"] == "project_lead" and task["manager_id"] == user["user_id"]:
         return task

@@ -1,21 +1,24 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 
-import ProtectedRoute, { RoleRoute } from './components/ProtectedRoute'
-import ActivityLog from './pages/ActivityLog'
-import Calendar from './pages/Calendar'
-import Dashboard from './pages/Dashboard'
-import Login from './pages/Login'
-import NotFound from './pages/NotFound'
-import Notifications from './pages/Notifications'
-import ProjectDetail from './pages/ProjectDetail'
-import Projects from './pages/Projects'
-import Reports from './pages/Reports'
-import Settings from './pages/Settings'
-import Signup from './pages/Signup'
-import Tasks from './pages/Tasks'
-import Team from './pages/Team'
-import Users from './pages/Users'
+import ProtectedRoute, { FullPageLoader, RoleRoute } from './components/ProtectedRoute'
+
+// Each page is loaded on demand, so the first paint only ships the shell and
+// the page being opened instead of every screen and chart at once.
+const ActivityLog = lazy(() => import('./pages/ActivityLog'))
+const Calendar = lazy(() => import('./pages/Calendar'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Login = lazy(() => import('./pages/Login'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+const Notifications = lazy(() => import('./pages/Notifications'))
+const ProjectDetail = lazy(() => import('./pages/ProjectDetail'))
+const Projects = lazy(() => import('./pages/Projects'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Signup = lazy(() => import('./pages/Signup'))
+const Tasks = lazy(() => import('./pages/Tasks'))
+const Team = lazy(() => import('./pages/Team'))
+const Users = lazy(() => import('./pages/Users'))
 
 export default function App() {
   useEffect(() => {
@@ -32,39 +35,41 @@ export default function App() {
   }, [])
 
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/signup" element={<Signup />} />
-      <Route element={<ProtectedRoute />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/projects" element={<Projects />} />
-        <Route path="/projects/:projectId" element={<ProjectDetail />} />
-        <Route path="/tasks" element={<Tasks />} />
-        <Route path="/team" element={<Team />} />
-        <Route path="/calendar" element={<Calendar />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/notifications" element={<Notifications />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route
-          path="/users"
-          element={(
-            <RoleRoute roles={['admin']}>
-              <Users />
-            </RoleRoute>
-          )}
-        />
-        <Route
-          path="/activity"
-          element={(
-            <RoleRoute roles={['admin']}>
-              <ActivityLog />
-            </RoleRoute>
-          )}
-        />
-        <Route path="*" element={<NotFound />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
+    <Suspense fallback={<FullPageLoader />}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route element={<ProtectedRoute />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:projectId" element={<ProjectDetail />} />
+          <Route path="/tasks" element={<Tasks />} />
+          <Route path="/team" element={<Team />} />
+          <Route path="/calendar" element={<Calendar />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route
+            path="/users"
+            element={(
+              <RoleRoute roles={['admin']}>
+                <Users />
+              </RoleRoute>
+            )}
+          />
+          <Route
+            path="/activity"
+            element={(
+              <RoleRoute roles={['admin', 'manager']}>
+                <ActivityLog />
+              </RoleRoute>
+            )}
+          />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    </Suspense>
   )
 }

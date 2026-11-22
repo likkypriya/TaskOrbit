@@ -79,6 +79,11 @@ def create_app() -> Flask:
     ):
         app.register_blueprint(blueprint)
 
+    # Hand the request's pooled database connection back after every request.
+    from database import release_request_connection
+
+    app.teardown_appcontext(release_request_connection)
+
     @app.after_request
     def security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
