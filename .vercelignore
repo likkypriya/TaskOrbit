@@ -8,6 +8,9 @@
 .freebuff/
 backend/.venv/
 backend/uploads/*
+# Seeded demo attachments must ship so their downloads work on the read-only host.
+!backend/uploads/33719232742c4310ae36bcebc0fe53e1.md
+!backend/uploads/7217977b254f48df88fcb7c8e52aa157.csv
 backend/__pycache__/
 **/__pycache__/
 frontend/node_modules/
