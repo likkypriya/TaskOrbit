@@ -22,6 +22,7 @@ import {
 } from '../lib/format'
 import { projectVisual } from '../lib/projectVisual'
 import { api } from '../services/api'
+import { prefetchProject } from '../services/prefetch'
 
 export default function Projects() {
   const { user } = useAuth()
@@ -191,7 +192,12 @@ export default function Projects() {
                   </div>
                 </div>
 
-                <Link to={`/projects/${project.project_id}`} className="mt-3 block">
+                <Link
+                  to={`/projects/${project.project_id}`}
+                  className="mt-3 block"
+                  onMouseEnter={() => prefetchProject(project.project_id)}
+                  onFocus={() => prefetchProject(project.project_id)}
+                >
                   <h2 className="truncate text-[15px] font-bold text-ink-900 transition-colors hover:text-brand-700">
                     {project.project_name}
                   </h2>

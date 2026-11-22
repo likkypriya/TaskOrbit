@@ -3,10 +3,12 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 const TOKEN_KEY = 'taskorbit.token'
 
-// Navigating between pages re-reads the same lists and summaries. Serving those
-// GETs from a very short-lived cache (and de-duplicating parallel ones) makes
-// page changes instant; any write clears it so nothing stale is ever shown.
-const GET_CACHE_TTL_MS = 15000
+// Navigating between pages re-reads the same lists and summaries. Cached GETs
+// are served immediately (a stale entry while it refreshes behind the scenes)
+// and parallel reads of the same URL are de-duplicated, so switching pages
+// never waits on the network. Any write clears the cache.
+const GET_CACHE_FRESH_MS = 20000
+const GET_CACHE_STALE_MS = 5 * 60 * 1000
 const getCache = new Map()
 const pendingGets = new Map()
 
@@ -86,30 +88,48 @@ async function performRequest(path, { method = 'GET', body, query, isForm = fals
   return typeof payload === 'object' ? payload : { success: true, data: payload }
 }
 
+function fetchAndStore(key, options) {
+  const pending = pendingGets.get(key)
+  if (pending) return pending
+
+  const promise = performRequest(options.path, options).then((payload) => {
+    getCache.set(key, { payload, savedAt: Date.now() })
+    return payload
+  })
+  pendingGets.set(key, promise)
+  promise.catch(() => {}).finally(() => pendingGets.delete(key))
+  return promise
+}
+
+function refreshInBackground(key, options) {
+  if (pendingGets.has(key)) return
+  fetchAndStore(key, options).catch(() => {
+    /* a failed background refresh keeps the cached copy */
+  })
+}
+
 async function request(path, options = {}) {
   const { method = 'GET', query } = options
   if (method !== 'GET') {
     // A write invalidates every cached read so the next render is fresh.
     clearGetCache()
+    window.dispatchEvent(new Event('taskorbit:mutated'))
     return performRequest(path, options)
   }
 
   const key = `${path}${buildQuery(query)}`
   const cached = getCache.get(key)
-  if (cached && Date.now() - cached.savedAt < GET_CACHE_TTL_MS) return cached.payload
-
-  const pending = pendingGets.get(key)
-  if (pending) return pending
-
-  const promise = performRequest(path, options)
-  pendingGets.set(key, promise)
-  try {
-    const payload = await promise
-    getCache.set(key, { payload, savedAt: Date.now() })
-    return payload
-  } finally {
-    pendingGets.delete(key)
+  if (cached) {
+    const age = Date.now() - cached.savedAt
+    if (age < GET_CACHE_FRESH_MS) return cached.payload
+    if (age < GET_CACHE_STALE_MS) {
+      // Answer from cache at once, then quietly bring it up to date.
+      refreshInBackground(key, { ...options, path })
+      return cached.payload
+    }
   }
+
+  return fetchAndStore(key, { ...options, path })
 }
 
 export const api = {

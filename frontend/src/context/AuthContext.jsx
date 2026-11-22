@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 import { api, getToken, setToken } from '../services/api'
+import { resetWarmCache, warmWorkspace } from '../services/prefetch'
 
 const AuthContext = createContext(null)
 
@@ -22,6 +23,7 @@ export function AuthProvider({ children }) {
     try {
       const response = await api.get('/auth/me')
       setUser(response.data)
+      warmWorkspace(response.data.role)
       return response.data
     } catch {
       clearSession()
@@ -45,6 +47,8 @@ export function AuthProvider({ children }) {
     const response = await api.post('/auth/login', { email, password })
     setToken(response.data.token)
     setUser(response.data.user)
+    resetWarmCache()
+    warmWorkspace(response.data.user.role)
     return response.data.user
   }, [])
 
@@ -62,6 +66,7 @@ export function AuthProvider({ children }) {
       /* the session token is cleared locally regardless */
     }
     clearSession()
+    resetWarmCache()
   }, [clearSession])
 
   const hasRole = useCallback(
