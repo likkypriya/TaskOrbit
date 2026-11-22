@@ -12,6 +12,7 @@ redeploys. Secret values are never printed.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -21,9 +22,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CREDENTIALS = ROOT / "db-credentials"
 CA_FILE = ROOT / "database" / "ca.pem"
-VERCEL = ["npx", "--yes", "vercel@latest"]
+# Windows only exposes the launcher as npx.cmd / vercel.cmd to CreateProcess.
+_NPX = shutil.which("npx") or shutil.which("npx.cmd") or "npx"
+VERCEL = [_NPX, "--yes", "vercel@latest"]
 LE_CA_URL = "https://letsencrypt.org/certs/isrgrootx1.pem.txt"
 ENV_NAMES = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_SSL_CA"]
+MANAGE = str(ROOT / "backend" / "manage.py")
 
 
 def fail(message: str) -> "None":
@@ -108,10 +112,10 @@ def main() -> None:
     env.update(settings)
 
     print("Creating tables and seeding demo data...")
-    run([python, "manage.py", "deploy"], {**env, "PYTHONPATH": str(ROOT / "backend")})
+    run([python, MANAGE, "deploy"], {**env, "PYTHONPATH": str(ROOT / "backend")})
 
     print("Row counts:")
-    run([python, "manage.py", "check"], {**env, "PYTHONPATH": str(ROOT / "backend")})
+    run([python, MANAGE, "check"], {**env, "PYTHONPATH": str(ROOT / "backend")})
 
     print("Redeploying so the functions pick up the new variables...")
     run(VERCEL + ["--prod", "--yes"], env)

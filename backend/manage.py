@@ -75,7 +75,7 @@ def seed():
 def _is_db_level(statement: str) -> bool:
     """CREATE DATABASE / USE are not allowed on most managed MySQL hosts."""
     head = " ".join(statement.split()[:2]).lower()
-    return head.startswith("create database") or head == "use"
+    return head.startswith("create database") or head.startswith("use ")
 
 
 def deploy():
